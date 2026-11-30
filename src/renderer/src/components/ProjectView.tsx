@@ -3,6 +3,7 @@ import type { ProjectSummary } from '@shared/types'
 import { useProjectStore } from '../store/projectStore'
 import { FileDetails } from '../files/FileDetails'
 import { PdfReader } from '../pdf/PdfReader'
+import { navigateTo } from '../relations/navigate'
 import { boardFromHash, pdfFromHash, useWorkspaceStore } from '../store/workspaceStore'
 import { ArrangeBar, CanvasToolbar, ZoomControl } from '../canvas/CanvasChrome'
 import { CanvasMenu } from '../canvas/CanvasMenu'
@@ -62,7 +63,13 @@ export function ProjectView({ project }: { project: ProjectSummary }) {
   const pdfAsset = useCanvasStore((s) => s.pdfAsset)
 
   useEffect(() => {
-    void useWorkspaceStore.getState().load(boardFromHash())
+    void useWorkspaceStore
+      .getState()
+      .load(boardFromHash())
+      .then(async () => {
+        const destination = await window.api.invoke('window:takeLaunch')
+        if (destination) await navigateTo(destination)
+      })
     void window.api
       .invoke('notes:editedElsewhere')
       .then((ids) => useNoteStore.setState({ editedElsewhere: new Set(ids) }))

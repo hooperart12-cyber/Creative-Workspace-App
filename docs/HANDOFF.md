@@ -54,9 +54,9 @@ RULES:
 
 > Outgoing agent: replace this section each session. Keep it short and factual.
 
-**Last updated:** 2026-11-05
-**Branches:** M0–M5 are on `main` (PR #10 merge `169a7b5`). M6 is `feat/m6-tags-search` ([PR #11](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/11) → `main`). M7 is `feat/m7-image-stacks` ([PR #12](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/12)). M8 is `feat/m8-connections-links-comments` ([PR #13](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/13)). M9 is `feat/m9-page-collections` ([PR #14](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/14) → M8). Do not merge, retarget, or rebase #11, #12, #13, or #14.
-**Phase:** M9 Phases 1 through 6 are on `feat/m9-page-collections`. Phase 1 is `f535887` and `5f3ac9a`. Phases 2 through 6 are `9d2b66e`. The optional overview, planner thumbnails, inspector width, and folder restore are in `2524138`. Crop, library and slide import, bulk tags and stages, relink, folder-match confirmation, and a two-window Reader test are on this branch after `3246e31`. `npm test` is 290 tests. `npm run test:e2e` is 43 Playwright tests. The Windows installer was not built. M8 hand checks 8.14–8.21 are still undone. Board covers stay Later. Do not start M10.
+**Last updated:** 2026-11-30
+**Branches:** M0–M5 are on `main` (PR #10 merge `169a7b5`). M6 is `feat/m6-tags-search` ([PR #11](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/11) → `main`). M7 is `feat/m7-image-stacks` ([PR #12](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/12)). M8 is `feat/m8-connections-links-comments` ([PR #13](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/13)). M9 is `feat/m9-page-collections` ([PR #14](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/14) → M8). M10 is `feat/m10-linked-navigation`, branched from M9 `1f0ce6d`. Do not merge, retarget, or rebase #11, #12, #13, or #14.
+**Phase:** M10 is in progress on `feat/m10-linked-navigation` (ADR-022). One master contents list, named anchors, and one Pins list. Precise note and PDF headings are not a destination, because those headings have no stable id. M9's flat collection contents and Reader resume are unchanged. Local checks passed: typecheck, lint, format, 310 unit tests, and 44 Playwright tests. Status of D01–D17 and T01–T55 is in `docs/M10_IMPLEMENTATION_TRACKER.md`.
 **Stack integration:** `feat/m3a-images` commits `62fec97` and `73993d4` (network-link paste safety, imports outside the edit queue, and the `file:////server` check) were merged into `feat/m3b-text-notes` and then into M3C, M4, and M5. The original commits are unchanged. Image and file pickers use `importThenPlace`.
 
 **Done**
@@ -127,10 +127,16 @@ RULES:
 - The Planner can search one collection, preview a bulk edit of status, notes, role, tags, or one production stage, and stage files, a CBZ, the Asset Library, this board, or the clipboard. A slide keeps `sourceSlideId`. The inspector can drag a crop or type one, and relink one version. Match folder lists name matches and writes nothing until Confirm match. The Reader, Artwork Review, PDF export, numbered image export, and collection package import are on the branch.
 - Playwright covers creation, a real thumbnail, library import, crop fields, a locked spread, bulk tag and stage, Reader layout, zoom, and pan, Set as displayed, export files, relink, unsupported artwork, and a second Electron window. The OS file, folder, and save dialogs are not clicked. The overview is optional. Inspector width is per open window in `sessionStorage`, and a new window can start from `localStorage`. It is not in the project file.
 
+**In progress (M10, ADR-022)**
+- Branch `feat/m10-linked-navigation`, from M9 `1f0ce6d`. Its pull request targets `feat/m9-page-collections`. Not merged.
+- Migration `0009_linked_navigation` adds `master_toc`, `toc_nodes`, `nav_anchors`, `pin_groups`, and `nav_pins`. The singleton column rejects a second contents list.
+- `NavigationRepository` (`src/main/project/navigation.ts`) and `src/shared/navigation.ts`. The sidebar Navigation section, contents cards (`type: 'toc'`), and anchor navigation are in the app. A new window receives its own destination. Pins open the original. Preview is only the existing image, PDF, or stack viewer.
+- Do not start M11.
+
 **Next steps**
-1. Hand-check TESTING.md 9.1–9.14 on Windows, including the OS save dialog in 9.8 and Match folder in 9.13. The automated two-window test already passed. The installer has not been built: the macOS check was cancelled before it started, so the installer job never ran.
-2. Hand-check TESTING 8.14–8.21, then the Windows installer (5.13–5.14 and 7.17).
-3. Leave M6, M7, M8, and M9 unmerged. Do not retarget PR #11, #12, #13, or #14.
+1. Hand-check TESTING.md M10 rows 10.1–10.8 on Windows.
+2. Hand-check TESTING.md 9.1–9.14 and 8.14–8.21.
+3. Leave M6, M7, M8, and M9 unmerged. Do not retarget PR #11, #12, #13, or #14. Do not retarget the M10 pull request onto `main`.
 
 **Known issues / open questions**
 - Undo history is per window and not saved across restarts (by design for now).

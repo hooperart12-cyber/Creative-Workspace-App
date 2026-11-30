@@ -64,6 +64,13 @@
       "when": 1793600000000,
       "tag": "0008_page_collections",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1793700000000,
+      "tag": "0009_linked_navigation",
+      "breakpoints": true
     }
   ]
 }

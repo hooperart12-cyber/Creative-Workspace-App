@@ -6,6 +6,7 @@ import { useCanvasStore } from '../store/canvasStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import { availableCommands } from './registry'
 import { openSearchHit } from '../search/openHit'
+import { navigateTo } from '../relations/navigate'
 
 const RECENT = 'cw-recent-commands'
 
@@ -24,6 +25,9 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<{ query: string; hits: SearchHit[] }>({ query: '', hits: [] })
+  const [navHits, setNavHits] = useState<
+    { id: string; label: string; destination: import('@shared/destinations').Destination | null }[]
+  >([])
   const hits = open && found.query === query ? found.hits : []
   const openSearch = useWorkspaceStore((s) => s.openSearch)
 
@@ -57,6 +61,10 @@ export function CommandPalette() {
       void window.api
         .invoke('search:query', { text: query, filter: 'all' })
         .then((page) => setFound({ query, hits: page.hits.slice(0, 8) }))
+      void window.api
+        .invoke('nav:find', query)
+        .then((rows) => setNavHits(rows.slice(0, 8)))
+        .catch(() => setNavHits([]))
     }, 150)
     return () => clearTimeout(timer)
   }, [open, query])
@@ -102,6 +110,23 @@ export function CommandPalette() {
               </Command.Item>
             ))}
           </Command.Group>
+          {navHits.length > 0 && (
+            <Command.Group heading="Navigation" className="text-xs text-muted">
+              {navHits.map((hit) => (
+                <Command.Item
+                  key={`nav:${hit.id}`}
+                  value={`${hit.label} navigation`}
+                  onSelect={() => {
+                    if (hit.destination) run(hit.id, () => void navigateTo(hit.destination!))
+                    else run(hit.id, () => document.dispatchEvent(new CustomEvent('cw-open-toc')))
+                  }}
+                  className="flex cursor-pointer items-center justify-between rounded-lg px-2 py-1.5 text-sm aria-selected:bg-canvas"
+                >
+                  <span className="truncate">{hit.label}</span>
+                </Command.Item>
+              ))}
+            </Command.Group>
+          )}
           {hits.length > 0 && (
             <Command.Group heading="In this project" className="text-xs text-muted">
               {hits.map((hit) => (

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ContextMenu } from 'radix-ui'
 import { useCanvasStore } from '../store/canvasStore'
-import { useProjectStore } from '../store/projectStore'
+import { reportError, useProjectStore } from '../store/projectStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import * as actions from './actions'
 import { contextPoint } from './CanvasView'
@@ -145,6 +145,35 @@ function MenuItems() {
           }}
         >
           Add comment
+        </Item>
+        <Item
+          onSelect={() => {
+            const boardId = useWorkspaceStore.getState().board?.id
+            const at = contextPoint.current ?? { x: 0, y: 0 }
+            if (!boardId) return
+            void window.api
+              .invoke('nav:createAnchor', {
+                boardId,
+                name: 'Anchor',
+                mode: 'fixed_point',
+                x: at.x,
+                y: at.y
+              })
+              .catch((error) => reportError(error))
+          }}
+        >
+          Create named anchor here
+        </Item>
+        <Item
+          onSelect={() => {
+            const boardId = useWorkspaceStore.getState().board?.id
+            if (!boardId) return
+            void window.api
+              .invoke('nav:placeCard', boardId, contextPoint.current ?? { x: 40, y: 40 }, 'compact')
+              .catch((error) => reportError(error))
+          }}
+        >
+          Place contents card
         </Item>
         <Separator />
         <Item shortcut="Ctrl+A" onSelect={actions.selectAll}>
@@ -586,6 +615,44 @@ function MenuItems() {
           }}
         >
           {single.type === 'stack' ? 'Comment on stack' : 'Add comment'}
+        </Item>
+      )}
+      {single && single.type !== 'comment' && single.type !== 'connection' && (
+        <Item
+          onSelect={() => {
+            const boardId = useWorkspaceStore.getState().board?.id
+            if (!boardId) return
+            void window.api
+              .invoke('nav:addEntry', {
+                parentId: null,
+                destination: { kind: 'object', boardId, objectId: single.id }
+              })
+              .catch((error) => reportError(error))
+          }}
+        >
+          Add to master contents
+        </Item>
+      )}
+      {single && single.type !== 'comment' && single.type !== 'connection' && (
+        <Item
+          onSelect={() => {
+            const boardId = useWorkspaceStore.getState().board?.id
+            if (!boardId) return
+            void window.api
+              .invoke('nav:createAnchor', {
+                boardId,
+                name: 'Anchor',
+                mode: 'follow_object',
+                objectId: single.id,
+                localX: 0.5,
+                localY: 0.5,
+                localW: 0.25,
+                localH: 0.25
+              })
+              .catch((error) => reportError(error))
+          }}
+        >
+          Create anchor for selection
         </Item>
       )}
       <Separator />

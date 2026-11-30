@@ -76,6 +76,23 @@ export function commands(): AppCommand[] {
       run: () => workspace.openTrash()
     },
     {
+      id: 'open-toc',
+      title: 'Open master contents',
+      group: 'Navigation',
+      run: () => document.dispatchEvent(new CustomEvent('cw-open-toc'))
+    },
+    {
+      id: 'pin-board',
+      title: 'Pin this board',
+      group: 'Navigation',
+      when: () => !!workspace.board,
+      run: () => {
+        const boardId = useWorkspaceStore.getState().board?.id
+        if (!boardId) return
+        void window.api.invoke('nav:addPin', { destination: { kind: 'board', boardId } })
+      }
+    },
+    {
       id: 'canvas',
       title: 'Back to the canvas',
       group: 'Navigation',

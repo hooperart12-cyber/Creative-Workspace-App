@@ -359,7 +359,9 @@ describe('page collections', () => {
     cpSync(migrations, oldMigrations, { recursive: true })
     const journalPath = join(oldMigrations, 'meta', '_journal.json')
     const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] }
-    journal.entries = journal.entries.filter((entry) => entry.tag !== '0008_page_collections')
+    journal.entries = journal.entries.filter(
+      (entry) => entry.tag !== '0008_page_collections' && entry.tag !== '0009_linked_navigation'
+    )
     writeFileSync(journalPath, JSON.stringify(journal))
     const legacy = Project.create(dir, 'Legacy', oldMigrations)
     const note = legacy.notes.create({ boardId: legacy.mainBoardId, at: { x: 10, y: 10 } })

@@ -9,6 +9,7 @@ import * as actions from './actions'
 import { expandToGroups, findDropTarget, findStackDrop, smartSnap, snapToGrid } from './arrange'
 import { collectionCard } from '@shared/collections'
 import { CollectionNode } from '../collections/CollectionNode'
+import { TocNode } from '../navigation/TocNode'
 import { BoardCardNode, COLORS, TITLE_FONT_SIZE, TITLE_GAP } from './BoardCardNode'
 import {
   boundsOf,
@@ -1146,6 +1147,14 @@ export function CanvasView() {
                   />
                 ) : o.type === 'file' ? (
                   <FileNode
+                    key={o.id}
+                    object={o}
+                    {...positionOf(o)}
+                    faded={cut.has(o.id)}
+                    zoom={viewport.zoom}
+                  />
+                ) : o.type === 'toc' ? (
+                  <TocNode
                     key={o.id}
                     object={o}
                     {...positionOf(o)}

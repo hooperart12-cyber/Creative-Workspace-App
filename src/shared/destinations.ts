@@ -12,6 +12,8 @@ export type Destination =
   | { kind: 'url'; href: string; title?: string }
   | { kind: 'collection'; collectionId: string; title?: string }
   | { kind: 'page'; collectionId: string; pageId: string; title?: string }
+  | { kind: 'anchor'; anchorId: string; boardId?: string; title?: string }
+  | { kind: 'toc'; tocId: string; title?: string }
 
 const KINDS = new Set([
   'board',
@@ -22,7 +24,9 @@ const KINDS = new Set([
   'camera',
   'url',
   'collection',
-  'page'
+  'page',
+  'anchor',
+  'toc'
 ])
 
 const id = (value: unknown): string | null =>
@@ -50,6 +54,18 @@ export function parseDestination(value: unknown): Destination | null {
     return collectionId && pageId
       ? { kind: 'page', collectionId, pageId, ...(title ? { title } : {}) }
       : null
+  }
+  if (raw.kind === 'anchor') {
+    const anchorId = id(raw.anchorId)
+    const boardId = raw.boardId == null ? undefined : id(raw.boardId)
+    if (raw.boardId != null && !boardId) return null
+    return anchorId
+      ? { kind: 'anchor', anchorId, ...(boardId ? { boardId } : {}), ...(title ? { title } : {}) }
+      : null
+  }
+  if (raw.kind === 'toc') {
+    const tocId = id(raw.tocId)
+    return tocId ? { kind: 'toc', tocId, ...(title ? { title } : {}) } : null
   }
   if (raw.kind === 'url') {
     const href = normalizePublicUrl(raw.href)
@@ -90,6 +106,11 @@ export function parseDestination(value: unknown): Destination | null {
 /** Ids that identify the target. Titles are display-only and are not compared. */
 export function destinationIds(destination: Destination): string[] {
   if (destination.kind === 'url') return []
+  if (destination.kind === 'anchor')
+    return destination.boardId
+      ? [destination.anchorId, destination.boardId]
+      : [destination.anchorId]
+  if (destination.kind === 'toc') return [destination.tocId]
   if (destination.kind === 'collection') return [destination.collectionId]
   if (destination.kind === 'page') return [destination.collectionId, destination.pageId]
   if (destination.kind === 'board' || destination.kind === 'camera') return [destination.boardId]
@@ -109,6 +130,15 @@ export function remapDestination(
   detachOutside = false
 ): Destination | null {
   if (destination.kind === 'url') return destination
+  if (destination.kind === 'toc') return destination
+  if (destination.kind === 'anchor') {
+    const anchorId = ids.get(destination.anchorId) ?? destination.anchorId
+    const boardId = destination.boardId
+      ? (ids.get(destination.boardId) ?? (detachOutside ? null : destination.boardId))
+      : undefined
+    if (destination.boardId && !boardId) return { ...destination, anchorId }
+    return { ...destination, anchorId, ...(boardId ? { boardId } : {}) }
+  }
   const mapId = (value: string): string | null => {
     const next = ids.get(value)
     if (next) return next
@@ -241,6 +271,11 @@ export function readPreviewMeta(html: string): {
 /** `cw:` address for a destination, used inside a note link. External URLs stay http(s). */
 export function destinationHref(destination: Destination): string {
   if (destination.kind === 'url') return destination.href
+  if (destination.kind === 'anchor')
+    return destination.boardId
+      ? `cw://anchor/${destination.anchorId}/${destination.boardId}`
+      : `cw://anchor/${destination.anchorId}`
+  if (destination.kind === 'toc') return `cw://toc/${destination.tocId}`
   if (destination.kind === 'collection') return `cw://collection/${destination.collectionId}`
   if (destination.kind === 'page')
     return `cw://page/${destination.collectionId}/${destination.pageId}`
@@ -267,6 +302,10 @@ export function destinationFromHref(href: string): Destination | null {
   if (url.protocol !== 'cw:') return null
   const parts = url.pathname.split('/').filter(Boolean)
   const host = url.hostname
+  if (host === 'anchor' && parts[0])
+    return parseDestination({ kind: 'anchor', anchorId: parts[0], boardId: parts[1] })
+  if (host === 'toc' && parts[0]) return parseDestination({ kind: 'toc', tocId: parts[0] })
+  if (host === 'heading') return null
   if (host === 'collection' && parts[0])
     return parseDestination({ kind: 'collection', collectionId: parts[0] })
   if (host === 'page' && parts.length >= 2)

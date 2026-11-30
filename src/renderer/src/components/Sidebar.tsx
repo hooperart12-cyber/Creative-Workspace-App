@@ -7,6 +7,7 @@ import { useWorkspaceStore } from '../store/workspaceStore'
 import { EditableTitle } from './EditableTitle'
 import { BoardIcon, ChevronRight, FolderIcon, Plus } from './icons'
 import { CollectionSidebar } from '../collections/CollectionSidebar'
+import { NavigationSection } from '../navigation/NavigationSection'
 import { ItemMenu } from './ItemMenu'
 
 const BOARD_MIME = 'application/x-cw-board'
@@ -105,6 +106,7 @@ export function Sidebar() {
       </Section>
 
       <CollectionSidebar />
+      <NavigationSection />
 
       <Section
         title="Library folders"

@@ -148,9 +148,18 @@ On `feat/m9-page-collections` ([PR #14](https://github.com/hooperart12-cyber/Cre
 - [ ] PDF, image sequence, and portable package
 - [ ] Trash, restore, duplicate, and multi-window conflicts in the app
 
+## M10 — Linked navigation, named anchors, and pins (§13–§14) 🚧
+On `feat/m10-linked-navigation`, from M9 `1f0ce6d` (ADR-022). The pull request targets `feat/m9-page-collections`. M6–M9 stay unmerged. One master contents list per project. Entries are added by hand. Pins are one shortcut list. A contents card does not copy the tree. Precise headings are not linked, because notes and PDF outlines have no stable heading id.
+
+- [x] One master contents list, nested manual entries, inherited and custom labels
+- [x] Named anchors: fixed point, fixed region, and follow-object
+- [x] One Pins list with groups, and preview only in an existing read-only viewer
+- [x] Contents cards, drag onto the list, and search from the command palette
+- [ ] Hand-check on Windows (TESTING.md 10.1–10.8)
+
 ## Later (post-MVP), in suggested order
 4. Page collections, planner, reader mode (§10) — started as M9; not finished
-5. Linked TOC, named anchors, pinned panel (§13, §14)
+5. Linked TOC, named anchors, pinned panel (§13, §14) — started as M10; hand-check still open
 6. Annotations and revisions (§11)
 7. Board snapshots (§20)
 8. More formats: TIFF, PSD, .procreate, .clip, DOCX (§7, §6)

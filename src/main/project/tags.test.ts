@@ -47,7 +47,8 @@ describe('tag migration', () => {
         entry.tag !== '0005_tags' &&
         entry.tag !== '0006_image_stacks' &&
         entry.tag !== '0007_connections_links_comments' &&
-        entry.tag !== '0008_page_collections'
+        entry.tag !== '0008_page_collections' &&
+        entry.tag !== '0009_linked_navigation'
     )
     writeFileSync(journalPath, JSON.stringify(journal))
 

@@ -73,7 +73,24 @@ Playwright creates a collection, reopens it, imports a library image, shows its 
 | 9.13 | Relink this version to another image. Then Match folder, read the list, and cancel. | The version id stays. Cancel changes nothing. Confirm match is the only step that relinks by file name. | The page id changes, or opening the folder relinks immediately. |
 | 9.14 | Open the same collection in a second window. Read and zoom in the first. Turn a page in the second. Close the second and open Read in the first. | The first window stays on its page while the second moves. After the second window is closed, Read resumes the page, layout, zoom, and pan from the Reader that was used last. | The first window jumps as soon as the second one turns a page. |
 
-**Not ready yet.** Changed-external artwork is not produced, because imported artwork is copied into the library. A command palette is not in this build. A reference panel and a chapter check before the Reader are excluded on purpose. The OS save dialog is not part of the automated export check, so use 9.8 for that click.
+**Not ready yet.** Changed-external artwork is not produced, because imported artwork is copied into the library. A reference panel and a chapter check before the Reader are excluded on purpose. The OS save dialog is not part of the automated export check, so use 9.8 for that click.
+
+### M10 — Linked navigation, anchors, and pins (in progress)
+
+Use a project that already has two boards and one image card. M10 does not add a second contents list, and it does not fill the list from headings. A failed step in this table is a bug.
+
+| # | Do this | Expected | A failure looks like |
+|---|---|---|---|
+| 10.1 | Open Navigation. Add a section named Season 1. Add an entry that points at the other board. Rename that board. | The entry name follows the board. The board tree does not move. A second window shows the same entry. Its own collapsed sections stay collapsed. | A second Master Contents appears, or renaming the board adds a new entry. |
+| 10.2 | Change the entry label, then rename the board again. Use source label. | The custom label stays until Use source label. Then it follows the board again. | The custom label changes as soon as the board is renamed. |
+| 10.3 | Right-click empty canvas and choose Create named anchor here. Click that anchor in Navigation. Move the followed object if you used Create anchor for selection. | This window centers on the anchor. The other window's canvas does not jump. A trashed followed object shows Unavailable, and Restore brings the same anchor back. | The other window moves, or the anchor jumps to a different object with a similar name. |
+| 10.4 | Pin this board. Click the pin. If the pin is an image, choose Preview and zoom. Unpin. | The click opens the original. Preview does not change the M9 Reader page. Unpin leaves the board in place. | A preview pane stays open in the sidebar, or unpin deletes the board. |
+| 10.5 | Place two contents cards. Edit the list in the sidebar. Delete one card. | Both cards show the same list. Deleting a card leaves the list and the other card. | The second card has its own list, or deleting a card empties Navigation. |
+| 10.6 | Drag a board from the sidebar onto a section. Press Escape or drop outside the list. | A link is added only when you drop on the list. The board stays where it was. Move up and Move down change order without the mouse. | The board disappears from the board tree. |
+| 10.7 | Trash the board an entry points at. Restore it from the entry. Retarget the entry onto a different board. | The entry stays, labeled Unavailable. Restore makes that same board work. A board you merely renamed is not chosen for you. | The entry vanishes, or it silently points at a different board. |
+| 10.8 | Open the same destination with Open in a new window twice, quickly, on two different targets. Close the project and reopen it. | Each new window opens the target it was given. The list, anchors, and pins are still there. | Both windows open the latest target, or the list is gone after reopen. |
+
+**Not in M10.** Automatic contents from headings, boards, or collections. A tabbed or side-by-side pin preview. A second project contents list. Nested collection contents. A contents package format. Note and PDF headings are not exact links, because they have no stable id.
 
 ### M8 — Connections, links, and comments (in progress)
 

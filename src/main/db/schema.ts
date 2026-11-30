@@ -462,3 +462,101 @@ export const pageCommentMessages = sqliteTable(
   },
   (t) => [index('page_comment_messages_comment_idx').on(t.commentId, t.createdAt)]
 )
+
+/**
+ * The one project master contents list (M10). `singleton` is always 1, so a second row cannot exist.
+ * Canvas cards point at this id. They are not extra tables of contents.
+ */
+export const masterToc = sqliteTable(
+  'master_toc',
+  {
+    id: text('id').primaryKey(),
+    singleton: integer('singleton').notNull().default(1),
+    title: text('title').notNull().default('Master Contents'),
+    revision: integer('revision').notNull().default(0),
+    ...timestamps
+  },
+  (t) => [uniqueIndex('master_toc_singleton_idx').on(t.singleton)]
+)
+
+/** A heading or a manually added link in the master contents. Order is among siblings. */
+export const tocNodes = sqliteTable(
+  'toc_nodes',
+  {
+    id: text('id').primaryKey(),
+    tocId: text('toc_id')
+      .notNull()
+      .references(() => masterToc.id),
+    parentId: text('parent_id'),
+    nodeType: text('node_type').notNull(),
+    destination: text('destination', { mode: 'json' }).$type<Record<string, unknown> | null>(),
+    labelMode: text('label_mode').notNull().default('custom'),
+    customLabel: text('custom_label'),
+    lastKnownLabel: text('last_known_label'),
+    orderKey: real('order_key').notNull().default(0),
+    revision: integer('revision').notNull().default(0),
+    ...timestamps,
+    ...softDelete
+  },
+  (t) => [index('toc_nodes_parent_idx').on(t.tocId, t.parentId, t.orderKey)]
+)
+
+/** A named place on a board. Links store this id, not a copy of the coordinates. */
+export const navAnchors = sqliteTable(
+  'nav_anchors',
+  {
+    id: text('id').primaryKey(),
+    boardId: text('board_id')
+      .notNull()
+      .references(() => boards.id),
+    name: text('name').notNull(),
+    mode: text('mode').notNull(),
+    x: real('x'),
+    y: real('y'),
+    width: real('width'),
+    height: real('height'),
+    objectId: text('object_id'),
+    localX: real('local_x'),
+    localY: real('local_y'),
+    localW: real('local_w'),
+    localH: real('local_h'),
+    cameraMode: text('camera_mode').notNull().default('keep_zoom'),
+    savedZoom: real('saved_zoom'),
+    revision: integer('revision').notNull().default(0),
+    ...timestamps,
+    ...softDelete
+  },
+  (t) => [index('nav_anchors_board_idx').on(t.boardId)]
+)
+
+/** A named group inside the one project Pins list. */
+export const pinGroups = sqliteTable(
+  'pin_groups',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    orderKey: real('order_key').notNull().default(0),
+    revision: integer('revision').notNull().default(0),
+    ...timestamps,
+    ...softDelete
+  },
+  (t) => [index('pin_groups_order_idx').on(t.orderKey)]
+)
+
+/** A shortcut. Unpinning deletes this row's live state only, never the destination. */
+export const navPins = sqliteTable(
+  'nav_pins',
+  {
+    id: text('id').primaryKey(),
+    groupId: text('group_id'),
+    destination: text('destination', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    labelMode: text('label_mode').notNull().default('inherited'),
+    customLabel: text('custom_label'),
+    lastKnownLabel: text('last_known_label'),
+    orderKey: real('order_key').notNull().default(0),
+    revision: integer('revision').notNull().default(0),
+    ...timestamps,
+    ...softDelete
+  },
+  (t) => [index('nav_pins_group_idx').on(t.groupId, t.orderKey)]
+)
