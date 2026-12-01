@@ -81,7 +81,7 @@ A row is **Tested** when an automated test asserts that behavior. **Implemented*
 | T49 | Tested | Reader resume assertion in `navigation.test.ts`. |
 | T50 | Tested | Asset count stays 0 across entries, an anchor, and a pin. |
 | T51 | Tested | Local `typecheck`, `lint`, `format:check`, `npm test` (315), and Playwright (46) passed on this branch. |
-| T52 | Implemented | The previous GitHub run on `b01fec9` succeeded, including the Windows installer artifact. This branch needs a new run after the heading and drop commit. A local build is not that run. |
+| T52 | Tested | GitHub Actions run 46550574017 on `416d297` succeeded for Windows, macOS, and the Windows installer. The artifact is `windows-installer`, file `Creative Workspace-Setup-0.1.0.exe`, 155949601 bytes, not expired. It was not installed on a PC. |
 | T53 | Implemented | The features exist. TESTING.md 10.1–10.8 is still a manual Windows check and was not run on a PC. |
 | T54 | Tested | Playwright focuses Add section, Move down, the entry, and Pin this board and presses Enter. Rename sets a custom label that survives a later board rename. |
 | T55 | Implemented | Branch was created from `1f0ce6d`. The pull request target is checked after it is opened. |
