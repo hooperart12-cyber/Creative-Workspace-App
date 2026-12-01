@@ -966,6 +966,14 @@ function PageCard({
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData('text/plain', page.id)
+        event.dataTransfer.setData(
+          'application/x-cw-nav-source',
+          JSON.stringify({
+            kind: 'page',
+            collectionId: page.collectionId,
+            pageId: page.id
+          })
+        )
         onDragStart()
       }}
       onDragOver={onDragOver}

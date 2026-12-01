@@ -19,6 +19,7 @@ import {
   boards,
   commentMessages,
   linkPreviews,
+  navAnchors,
   stackSlides,
   taggings,
   tags
@@ -38,7 +39,9 @@ const OBJECT_TYPES = new Set([
   'stack',
   'connection',
   'link',
-  'comment'
+  'comment',
+  'toc',
+  'collection'
 ])
 const SHA = /^[0-9a-f]{64}$/
 const EXT = /^[a-z0-9]{1,16}$/
@@ -121,6 +124,23 @@ interface PackageTag {
   ownerId: string | null
 }
 
+interface PackageAnchor {
+  id: string
+  name: string
+  mode: string
+  x: number | null
+  y: number | null
+  width: number | null
+  height: number | null
+  objectId: string | null
+  localX: number | null
+  localY: number | null
+  localW: number | null
+  localH: number | null
+  cameraMode: string
+  savedZoom: number | null
+}
+
 interface PackageTagging {
   tagId: string
   targetType: string
@@ -143,6 +163,8 @@ interface BoardDocument {
     commentView: string
   }
   objects: PackageObject[]
+  /** Anchors that live on this board. Absent in packages written before they were included. */
+  anchors?: PackageAnchor[]
   slides: PackageSlide[]
   messages: PackageMessage[]
   previews: PackagePreview[]
@@ -328,6 +350,11 @@ function readBoard(db: ProjectDb, boardId: string, includeComments: boolean): Bo
       }
     ]
   })
+  const anchors = db
+    .select()
+    .from(navAnchors)
+    .where(and(eq(navAnchors.boardId, boardId), isNull(navAnchors.deletedAt)))
+    .all()
   return {
     formatVersion: 1,
     kind: 'creative-workspace-board',
@@ -343,6 +370,22 @@ function readBoard(db: ProjectDb, boardId: string, includeComments: boolean): Bo
       crossingStyle: board.crossingStyle,
       commentView: board.commentView
     },
+    anchors: anchors.map((row) => ({
+      id: row.id,
+      name: row.name,
+      mode: row.mode,
+      x: row.x,
+      y: row.y,
+      width: row.width,
+      height: row.height,
+      objectId: row.objectId,
+      localX: row.localX,
+      localY: row.localY,
+      localW: row.localW,
+      localH: row.localH,
+      cameraMode: row.cameraMode,
+      savedZoom: row.savedZoom
+    })),
     objects: rows.map((row) => ({
       id: row.id,
       type: row.type,
@@ -439,6 +482,7 @@ async function readPackage(root: string): Promise<BoardDocument> {
     if (total > 4_000_000_000) throw new Error('The board package is too large.')
   }
   const document = JSON.parse(await readFile(join(root, 'board.json'), 'utf8')) as BoardDocument
+  document.anchors ??= []
   validateDocument(document)
   return document
 }
@@ -484,6 +528,14 @@ function validateDocument(document: BoardDocument): void {
     }
     if (!object.data || typeof object.data !== 'object' || Array.isArray(object.data)) {
       throw new Error('The board package has an object whose data cannot be read.')
+    }
+  }
+  for (const anchor of document.anchors ?? []) {
+    if (!uuid(anchor.id) || typeof anchor.name !== 'string' || !anchor.name.trim()) {
+      throw new Error('The board package has an anchor that cannot be read.')
+    }
+    if (anchor.objectId && !uuid(anchor.objectId)) {
+      throw new Error('The board package has an anchor that cannot be read.')
     }
   }
   if (!Array.isArray(document.assets) || document.assets.length > 10000) {
@@ -591,6 +643,7 @@ function insertBoard(
       .run()
   }
   for (const object of document.objects) ids.set(object.id, randomUUID())
+  for (const anchor of document.anchors ?? []) ids.set(anchor.id, randomUUID())
   for (const slide of document.slides) ids.set(slide.id, randomUUID())
   for (const object of document.objects) {
     if (object.groupId && !ids.has(object.groupId)) ids.set(object.groupId, randomUUID())
@@ -671,6 +724,30 @@ function insertBoard(
         assetId: assetId ?? null,
         linkedBoardId: linked,
         data,
+        createdAt: now,
+        updatedAt: now
+      })
+      .run()
+  }
+  for (const anchor of document.anchors ?? []) {
+    const objectId = anchor.objectId ? (ids.get(anchor.objectId) ?? anchor.objectId) : null
+    tx.insert(navAnchors)
+      .values({
+        id: ids.get(anchor.id)!,
+        boardId,
+        name: anchor.name.slice(0, 200),
+        mode: anchor.mode,
+        x: anchor.x,
+        y: anchor.y,
+        width: anchor.width,
+        height: anchor.height,
+        objectId,
+        localX: anchor.localX,
+        localY: anchor.localY,
+        localW: anchor.localW,
+        localH: anchor.localH,
+        cameraMode: anchor.cameraMode || 'keep_zoom',
+        savedZoom: anchor.savedZoom,
         createdAt: now,
         updatedAt: now
       })

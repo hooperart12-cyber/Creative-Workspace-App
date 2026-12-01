@@ -236,6 +236,7 @@ function ViewerContent({
           ;(e.target as HTMLElement | null)?.focus()
         }}
         onKeyDown={onKeyDown}
+        aria-label="Image viewer"
         className="fixed inset-0 z-50 flex flex-col text-white outline-none"
       >
         <div className="flex items-center gap-3 border-b border-white/10 px-4 py-2">

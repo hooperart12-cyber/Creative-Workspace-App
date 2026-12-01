@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { parseDestination, type Destination } from '@shared/destinations'
+import { headingLabel, noteHasHeading } from '@shared/notes'
 import {
   NAV_CONFLICT,
   NAV_DEPTH_LIMIT,
@@ -1165,6 +1166,12 @@ export class NavigationRepository {
     if (destination.kind === 'url') return true
     if (destination.kind === 'toc') return destination.tocId === this.ensure().id
     if (destination.kind === 'anchor') return this.resolveAnchor(destination.anchorId).ok
+    if (destination.kind === 'heading') {
+      const object = this.liveObject(destination.objectId)
+      if (!object || object.boardId !== destination.boardId) return false
+      if (object.type === 'text') return noteHasHeading(object.data, destination.headingId)
+      return object.type === 'document'
+    }
     if (destination.kind === 'board' || destination.kind === 'camera') {
       const board = this.db.select().from(boards).where(eq(boards.id, destination.boardId)).get()
       return !!board && !board.deletedAt
@@ -1228,6 +1235,11 @@ export class NavigationRepository {
       return anchor?.name ?? null
     }
     if (destination.kind === 'toc') return this.ensure().title
+    if (destination.kind === 'heading') {
+      const object = this.liveObject(destination.objectId)
+      if (!object || object.type !== 'text') return null
+      return headingLabel(object.data, destination.headingId)
+    }
     if (destination.kind === 'url') return destination.href
     const object = this.db
       .select({ type: boardObjects.type, assetId: boardObjects.assetId })
@@ -1256,7 +1268,8 @@ export class NavigationRepository {
       destination.kind === 'object' ||
       destination.kind === 'pdf' ||
       destination.kind === 'stack' ||
-      destination.kind === 'slide'
+      destination.kind === 'slide' ||
+      destination.kind === 'heading'
     ) {
       return this.liveObject(destination.objectId)?.type ?? null
     }

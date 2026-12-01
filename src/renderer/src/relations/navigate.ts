@@ -1,5 +1,6 @@
 /** Opens an internal destination in this window only. */
 import { destinationFromHref, type Destination } from '@shared/destinations'
+import { beginEditing } from '../notes/session'
 import { anchorViewport, type PreparedTarget } from '@shared/navigation'
 import { fitViewport } from '../canvas/geometry'
 import { objectBounds } from '../canvas/geometry'
@@ -66,6 +67,31 @@ async function openPrepared(prepared: PreparedTarget): Promise<void> {
     return
   }
   if (destination.kind === 'anchor') return
+  if (destination.kind === 'heading') {
+    const workspace = useWorkspaceStore.getState()
+    if (workspace.board?.id !== destination.boardId) await workspace.openBoard(destination.boardId)
+    const object = useWorkspaceStore
+      .getState()
+      .board?.objects.find((item) => item.id === destination.objectId)
+    if (!object) {
+      showNotice('That heading is unavailable.')
+      return
+    }
+    if (object.type === 'text') {
+      const opened = await beginEditing(object.id, { mode: 'expanded' })
+      if (!opened) return
+      document.dispatchEvent(
+        new CustomEvent('cw-focus-heading', { detail: { headingId: destination.headingId } })
+      )
+      return
+    }
+    if (object.type === 'document') {
+      useCanvasStore.getState().setPdfReader(object.id, 1, destination.headingId)
+      return
+    }
+    showNotice('That heading is unavailable.')
+    return
+  }
   const workspace = useWorkspaceStore.getState()
   if (workspace.board?.id !== destination.boardId) await workspace.openBoard(destination.boardId)
   const board = useWorkspaceStore.getState().board

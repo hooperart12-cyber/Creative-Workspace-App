@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseDestination, remapDestination } from './destinations'
+import { destinationForCanvasItem, destinationFromNavPayload, dropPlacement } from './navigation'
 import {
   anchorShapeError,
   anchorViewport,
@@ -113,6 +114,48 @@ describe('navigation geometry and labels', () => {
         )
       ).toMatchObject({ tocId: id })
     }
+  })
+
+  it('places a drop before, after, or inside and ignores a bad payload', () => {
+    const section = {
+      id: '55555555-5555-4555-8555-555555555555',
+      nodeType: 'section' as const,
+      parentId: null
+    }
+    const entry = {
+      id: '66666666-6666-4666-8666-666666666666',
+      nodeType: 'entry' as const,
+      parentId: null
+    }
+    expect(dropPlacement('inside', section, [entry]).parentId).toBe(section.id)
+    expect(dropPlacement('before', entry, [entry]).index).toBe(0)
+    expect(dropPlacement('after', entry, [entry]).index).toBe(1)
+    expect(dropPlacement('inside', entry, [entry]).index).toBe(1)
+    expect(destinationFromNavPayload('not json')).toBeNull()
+    expect(destinationFromNavPayload(JSON.stringify({ kind: 'page', pageId: id }))).toBeNull()
+    const headingId = '77777777-7777-4777-8777-777777777777'
+    const heading = parseDestination({
+      kind: 'heading',
+      boardId: id,
+      objectId: id,
+      headingId
+    })
+    expect(heading).toMatchObject({ headingId })
+    expect(
+      remapDestination(heading!, new Map([[id, '33333333-3333-4333-8333-333333333333']]))
+    ).toMatchObject({
+      headingId
+    })
+    expect(
+      destinationForCanvasItem({
+        boardId: id,
+        id,
+        type: 'stack',
+        data: {},
+        slideId: headingId
+      })
+    ).toMatchObject({ kind: 'slide', slideId: headingId })
+    expect(destinationForCanvasItem({ boardId: id, id, type: 'comment', data: {} })).toBeNull()
   })
 
   it('gives each new window its own destination', () => {

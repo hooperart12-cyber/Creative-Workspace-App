@@ -1,4 +1,4 @@
-import type { Destination } from './destinations'
+import { parseDestination, type Destination } from './destinations'
 
 /** Another window saved this row after the edit that undo was built from. */
 export const NAV_CONFLICT = 'Another window changed this first.'
@@ -265,11 +265,85 @@ export function previewKind(
   objectType: string | null
 ): 'image' | 'pdf' | 'stack' | 'none' {
   if (destination.kind === 'pdf') return 'pdf'
+  if (destination.kind === 'heading' && objectType === 'document') return 'pdf'
   if (destination.kind === 'stack' || destination.kind === 'slide') return 'stack'
   if (destination.kind === 'object' && objectType === 'image') return 'image'
   if (destination.kind === 'object' && objectType === 'document') return 'pdf'
   if (destination.kind === 'object' && objectType === 'stack') return 'stack'
   return 'none'
+}
+
+export const NAV_SOURCE_MIME = 'application/x-cw-nav-source'
+
+/** A drop payload is a destination, or nothing. A bad payload does not describe a link. */
+export function destinationFromNavPayload(raw: string): Destination | null {
+  if (!raw) return null
+  try {
+    return parseDestination(JSON.parse(raw) as unknown)
+  } catch {
+    return null
+  }
+}
+
+export interface DropTarget {
+  id: string
+  parentId: string | null
+  nodeType: 'section' | 'entry'
+}
+
+/**
+ * Where a drop lands. Inside an entry is the same as after it.
+ * The returned index is among the siblings that will remain, excluding a node being moved.
+ */
+export function dropPlacement(
+  place: 'before' | 'after' | 'inside',
+  target: DropTarget,
+  siblings: { id: string }[]
+): { parentId: string | null; index: number } {
+  const inside = place === 'inside' && target.nodeType === 'section'
+  const parentId = inside ? target.id : target.parentId
+  if (inside) return { parentId, index: siblings.length }
+  const index = siblings.findIndex((item) => item.id === target.id)
+  if (index < 0) return { parentId, index: siblings.length }
+  return { parentId, index: place === 'before' ? index : index + 1 }
+}
+
+/** A canvas item the contents list can point at. Comments, connections, and contents cards cannot. */
+export function destinationForCanvasItem(input: {
+  boardId: string
+  id: string
+  type: string
+  linkedBoardId?: string | null
+  data?: Record<string, unknown> | null
+  slideId?: string | null
+}): Destination | null {
+  if (input.type === 'comment' || input.type === 'connection' || input.type === 'toc') return null
+  if (input.type === 'board' && input.linkedBoardId)
+    return { kind: 'board', boardId: input.linkedBoardId }
+  if (input.type === 'collection') {
+    const collectionId = input.data?.collectionId
+    return typeof collectionId === 'string'
+      ? parseDestination({ kind: 'collection', collectionId })
+      : null
+  }
+  if (input.type === 'stack' && input.slideId)
+    return parseDestination({
+      kind: 'slide',
+      boardId: input.boardId,
+      objectId: input.id,
+      slideId: input.slideId
+    })
+  if (input.type === 'stack') return { kind: 'stack', boardId: input.boardId, objectId: input.id }
+  if (
+    input.type === 'text' ||
+    input.type === 'image' ||
+    input.type === 'document' ||
+    input.type === 'file' ||
+    input.type === 'board'
+  ) {
+    return { kind: 'object', boardId: input.boardId, objectId: input.id }
+  }
+  return null
 }
 
 /** One pending destination per window, so two opens cannot trade targets. */

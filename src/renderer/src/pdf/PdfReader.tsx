@@ -13,6 +13,8 @@ import {
   type RenderTask
 } from 'pdfjs-dist'
 import { isSafeLink } from '@shared/notes'
+import { NAV_SOURCE_MIME } from '@shared/navigation'
+import { useCanvasStore } from '../store/canvasStore'
 import type { CanvasObject } from '@shared/types'
 import { saveOriginal } from '../canvas/actions'
 import { reportError } from '../store/projectStore'
@@ -77,6 +79,8 @@ export function PdfReader({
   const [hits, setHits] = useState<Hit[] | null>(null)
   const [hitIndex, setHitIndex] = useState(0)
   const [searchNote, setSearchNote] = useState('')
+  const [headingNote, setHeadingNote] = useState<string | null>(null)
+  const namedDest = useCanvasStore((s) => s.pdfNamedDest)
   const coveredId = useRef<string | null>(null)
 
   useEffect(() => {
@@ -244,6 +248,32 @@ export function PdfReader({
     if (found) reveal(found)
   }
 
+  useEffect(() => {
+    if (!doc || !namedDest) return
+    let dead = false
+    void doc
+      .getDestination(namedDest)
+      .then(async (explicit) => {
+        if (dead) return
+        const found = await pageOfDest(doc, explicit)
+        if (dead) return
+        if (!found) {
+          setHeadingNote('That heading is unavailable.')
+          return
+        }
+        setHeadingNote(null)
+        reveal(found)
+      })
+      .catch(() => {
+        if (!dead) setHeadingNote('That heading is unavailable.')
+      })
+    return () => {
+      dead = true
+    }
+    // reveal is a new function every render. The destination to open is doc + namedDest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, namedDest])
+
   const seeded = useRef(false)
   const runSearch = async () => {
     if (!doc) return
@@ -353,6 +383,11 @@ export function PdfReader({
         <span className="max-w-48 truncate text-sm font-medium">
           {object?.asset?.originalName ?? 'PDF'}
         </span>
+        {headingNote && (
+          <span role="status" className="text-sm text-amber-800">
+            {headingNote}
+          </span>
+        )}
         <span className="mx-1 h-5 w-px bg-line" />
         <button
           type="button"
@@ -555,7 +590,20 @@ export function PdfReader({
               ) : outline.length === 0 ? (
                 <p className="px-1 text-sm text-muted">No outline in this PDF</p>
               ) : (
-                <OutlineTree items={outline} onJump={(dest) => void jumpToDest(dest)} />
+                <OutlineTree
+                  items={outline}
+                  onJump={(dest) => void jumpToDest(dest)}
+                  onDragHeading={(item) => {
+                    if (typeof item.dest !== 'string' || !object?.boardId || !objectId) return null
+                    return {
+                      kind: 'heading' as const,
+                      boardId: object.boardId,
+                      objectId,
+                      headingId: item.dest,
+                      title: item.title
+                    }
+                  }}
+                />
               )}
             </div>
           </aside>
@@ -838,21 +886,61 @@ function Thumb({
   )
 }
 
-function OutlineTree({ items, onJump }: { items: OutlineNode[]; onJump: (dest: unknown) => void }) {
+function OutlineTree({
+  items,
+  onJump,
+  onDragHeading
+}: {
+  items: OutlineNode[]
+  onJump: (dest: unknown) => void
+  onDragHeading?: (item: OutlineNode) => {
+    kind: 'heading'
+    boardId: string
+    objectId: string
+    headingId: string
+    title: string
+  } | null
+}) {
   return (
     <ul className="flex flex-col gap-1 pl-2">
-      {items.map((item, index) => (
-        <li key={`${item.title}-${index}`}>
-          <button
-            type="button"
-            className="w-full truncate rounded px-1 py-0.5 text-left text-sm hover:bg-canvas"
-            onClick={() => item.dest && onJump(item.dest)}
-          >
-            {item.title}
-          </button>
-          {item.items?.length > 0 && <OutlineTree items={item.items} onJump={onJump} />}
-        </li>
-      ))}
+      {items.map((item, index) => {
+        const payload = onDragHeading?.(item) ?? null
+        return (
+          <li key={`${item.title}-${index}`}>
+            <button
+              type="button"
+              draggable={!!payload}
+              className="w-full truncate rounded px-1 py-0.5 text-left text-sm hover:bg-canvas"
+              onClick={() => item.dest && onJump(item.dest)}
+              onDragStart={(event) => {
+                if (!payload) return
+                event.dataTransfer.setData(NAV_SOURCE_MIME, JSON.stringify(payload))
+                event.dataTransfer.effectAllowed = 'copy'
+              }}
+            >
+              {item.title}
+            </button>
+            {payload && (
+              <button
+                type="button"
+                className="px-1 text-xs text-muted"
+                aria-label={`Add ${item.title} to contents`}
+                onClick={() =>
+                  void window.api.invoke('nav:addEntry', {
+                    parentId: null,
+                    destination: payload
+                  })
+                }
+              >
+                Add to contents
+              </button>
+            )}
+            {item.items?.length > 0 && (
+              <OutlineTree items={item.items} onJump={onJump} onDragHeading={onDragHeading} />
+            )}
+          </li>
+        )
+      })}
     </ul>
   )
 }

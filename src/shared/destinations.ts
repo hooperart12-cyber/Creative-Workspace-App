@@ -14,6 +14,7 @@ export type Destination =
   | { kind: 'page'; collectionId: string; pageId: string; title?: string }
   | { kind: 'anchor'; anchorId: string; boardId?: string; title?: string }
   | { kind: 'toc'; tocId: string; title?: string }
+  | { kind: 'heading'; boardId: string; objectId: string; headingId: string; title?: string }
 
 const KINDS = new Set([
   'board',
@@ -26,11 +27,24 @@ const KINDS = new Set([
   'collection',
   'page',
   'anchor',
-  'toc'
+  'toc',
+  'heading'
 ])
 
 const id = (value: unknown): string | null =>
   typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : null
+
+/** A stored heading identity. Titles and list positions are not accepted here. */
+export function headingIdOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (text.length < 1 || text.length > 200) return null
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code < 32 || code === 127) return null
+  }
+  return text
+}
 
 const titleOf = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined
@@ -66,6 +80,14 @@ export function parseDestination(value: unknown): Destination | null {
   if (raw.kind === 'toc') {
     const tocId = id(raw.tocId)
     return tocId ? { kind: 'toc', tocId, ...(title ? { title } : {}) } : null
+  }
+  if (raw.kind === 'heading') {
+    const boardId = id(raw.boardId)
+    const objectId = id(raw.objectId)
+    const headingId = headingIdOf(raw.headingId)
+    return boardId && objectId && headingId
+      ? { kind: 'heading', boardId, objectId, headingId, ...(title ? { title } : {}) }
+      : null
   }
   if (raw.kind === 'url') {
     const href = normalizePublicUrl(raw.href)
@@ -111,6 +133,8 @@ export function destinationIds(destination: Destination): string[] {
       ? [destination.anchorId, destination.boardId]
       : [destination.anchorId]
   if (destination.kind === 'toc') return [destination.tocId]
+  if (destination.kind === 'heading')
+    return [destination.boardId, destination.objectId, destination.headingId]
   if (destination.kind === 'collection') return [destination.collectionId]
   if (destination.kind === 'page') return [destination.collectionId, destination.pageId]
   if (destination.kind === 'board' || destination.kind === 'camera') return [destination.boardId]
@@ -276,6 +300,8 @@ export function destinationHref(destination: Destination): string {
       ? `cw://anchor/${destination.anchorId}/${destination.boardId}`
       : `cw://anchor/${destination.anchorId}`
   if (destination.kind === 'toc') return `cw://toc/${destination.tocId}`
+  if (destination.kind === 'heading')
+    return `cw://heading/${destination.boardId}/${destination.objectId}/${encodeURIComponent(destination.headingId)}`
   if (destination.kind === 'collection') return `cw://collection/${destination.collectionId}`
   if (destination.kind === 'page')
     return `cw://page/${destination.collectionId}/${destination.pageId}`
@@ -305,7 +331,13 @@ export function destinationFromHref(href: string): Destination | null {
   if (host === 'anchor' && parts[0])
     return parseDestination({ kind: 'anchor', anchorId: parts[0], boardId: parts[1] })
   if (host === 'toc' && parts[0]) return parseDestination({ kind: 'toc', tocId: parts[0] })
-  if (host === 'heading') return null
+  if (host === 'heading' && parts.length >= 3)
+    return parseDestination({
+      kind: 'heading',
+      boardId: parts[0],
+      objectId: parts[1],
+      headingId: decodeURIComponent(parts.slice(2).join('/'))
+    })
   if (host === 'collection' && parts[0])
     return parseDestination({ kind: 'collection', collectionId: parts[0] })
   if (host === 'page' && parts.length >= 2)

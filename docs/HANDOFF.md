@@ -56,7 +56,7 @@ RULES:
 
 **Last updated:** 2026-11-30
 **Branches:** M0–M5 are on `main` (PR #10 merge `169a7b5`). M6 is `feat/m6-tags-search` ([PR #11](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/11) → `main`). M7 is `feat/m7-image-stacks` ([PR #12](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/12)). M8 is `feat/m8-connections-links-comments` ([PR #13](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/13)). M9 is `feat/m9-page-collections` ([PR #14](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/14) → M8). M10 is `feat/m10-linked-navigation`, branched from M9 `1f0ce6d`. Do not merge, retarget, or rebase #11, #12, #13, or #14.
-**Phase:** M10 is in progress on `feat/m10-linked-navigation` (ADR-022). One master contents list, named anchors, and one Pins list. Precise note and PDF headings are not a destination, because those headings have no stable id. M9's flat collection contents and Reader resume are unchanged. Local checks passed: typecheck, lint, format, 310 unit tests, and 44 Playwright tests. Status of D01–D17 and T01–T55 is in `docs/M10_IMPLEMENTATION_TRACKER.md`.
+**Phase:** M10 is in progress on `feat/m10-linked-navigation` (ADR-022). One master contents list, named anchors, and one Pins list. A note heading link uses a stored UUID. A PDF heading link uses a named destination. An outline item that is only a page position stays a page link. M9's flat collection contents and Reader resume are unchanged. Status of D01–D17 and T01–T55 is in `docs/M10_IMPLEMENTATION_TRACKER.md`.
 **Stack integration:** `feat/m3a-images` commits `62fec97` and `73993d4` (network-link paste safety, imports outside the edit queue, and the `file:////server` check) were merged into `feat/m3b-text-notes` and then into M3C, M4, and M5. The original commits are unchanged. Image and file pickers use `importThenPlace`.
 
 **Done**
@@ -130,7 +130,7 @@ RULES:
 **In progress (M10, ADR-022)**
 - Branch `feat/m10-linked-navigation`, from M9 `1f0ce6d`. Its pull request targets `feat/m9-page-collections`. Not merged.
 - Migration `0009_linked_navigation` adds `master_toc`, `toc_nodes`, `nav_anchors`, `pin_groups`, and `nav_pins`. The singleton column rejects a second contents list.
-- `NavigationRepository` (`src/main/project/navigation.ts`) and `src/shared/navigation.ts`. The sidebar Navigation section, contents cards (`type: 'toc'`), and anchor navigation are in the app. A new window receives its own destination. Pins open the original. Preview is only the existing image, PDF, or stack viewer.
+- `NavigationRepository` (`src/main/project/navigation.ts`) and `src/shared/navigation.ts`. The sidebar Navigation section, contents cards (`type: 'toc'`), and anchor navigation are in the app. A new window receives its own destination. Pins open the original. Preview is only the existing image, PDF, or stack viewer. A board package can carry that board's anchors. It does not carry the master list or pins.
 - Do not start M11.
 
 **Next steps**

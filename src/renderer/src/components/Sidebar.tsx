@@ -6,6 +6,7 @@ import { useCanvasStore } from '../store/canvasStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import { EditableTitle } from './EditableTitle'
 import { BoardIcon, ChevronRight, FolderIcon, Plus } from './icons'
+import { NAV_SOURCE_MIME } from '@shared/navigation'
 import { CollectionSidebar } from '../collections/CollectionSidebar'
 import { NavigationSection } from '../navigation/NavigationSection'
 import { ItemMenu } from './ItemMenu'
@@ -65,6 +66,8 @@ function dragSource(type: 'board' | 'folder', id: string) {
     onDragStart: (e: React.DragEvent) => {
       dragging = { type, id }
       e.dataTransfer.setData(type === 'board' ? BOARD_MIME : FOLDER_MIME, id)
+      if (type === 'board')
+        e.dataTransfer.setData(NAV_SOURCE_MIME, JSON.stringify({ kind: 'board', boardId: id }))
       e.dataTransfer.effectAllowed = 'move'
     },
     onDragEnd: () => {

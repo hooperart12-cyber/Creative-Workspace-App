@@ -4,6 +4,8 @@
  * three lay text out identically. It matches the stored format checked in @shared/notes.
  */
 import { Extension, getSchema, type Extensions } from '@tiptap/core'
+import { Plugin, PluginKey } from '@tiptap/pm/state'
+import { headingIdOf } from '@shared/destinations'
 import Highlight from '@tiptap/extension-highlight'
 import TextAlign from '@tiptap/extension-text-align'
 import { Color, FontFamily, FontSize, TextStyle } from '@tiptap/extension-text-style'
@@ -66,6 +68,51 @@ const BlockSpacing = Extension.create({
   }
 })
 
+const headingIdentityKey = new PluginKey('headingIdentity')
+
+/**
+ * Gives each heading a UUID the first time it is created or edited.
+ * Renaming the text keeps the id. A split heading does not keep it.
+ * Existing notes are left alone until a heading is actually edited.
+ */
+const HeadingIdentity = Extension.create({
+  name: 'headingIdentity',
+  addGlobalAttributes() {
+    return [
+      {
+        types: ['heading'],
+        attributes: {
+          headingId: {
+            default: null,
+            keepOnSplit: false,
+            parseHTML: (element) => headingIdOf(element.getAttribute('data-heading-id')),
+            renderHTML: (attributes) =>
+              attributes.headingId ? { 'data-heading-id': String(attributes.headingId) } : {}
+          }
+        }
+      }
+    ]
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: headingIdentityKey,
+        appendTransaction(transactions, _old, state) {
+          if (!transactions.some((transaction) => transaction.docChanged)) return null
+          const tr = state.tr
+          let changed = false
+          state.doc.descendants((node, pos) => {
+            if (node.type.name !== 'heading' || headingIdOf(node.attrs.headingId)) return
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, headingId: crypto.randomUUID() })
+            changed = true
+          })
+          return changed ? tr : null
+        }
+      })
+    ]
+  }
+})
+
 /** Everything a note can contain. No images, tables, code blocks or quotes (§10, §11). */
 export const noteExtensions: Extensions = [
   StarterKit.configure({
@@ -95,7 +142,8 @@ export const noteExtensions: Extensions = [
   FontSize,
   Highlight.configure({ multicolor: true }),
   TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right'] }),
-  BlockSpacing
+  BlockSpacing,
+  HeadingIdentity
 ]
 
 export const noteSchema = getSchema(noteExtensions)

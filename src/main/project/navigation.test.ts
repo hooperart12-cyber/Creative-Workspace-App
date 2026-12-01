@@ -7,7 +7,9 @@ import { assets } from '../db/schema'
 import { exportCollectionPackage } from './collectionPackage'
 import { extractComicEntries, listComicArchive } from './comicArchive'
 import { NAV_CONFLICT } from '@shared/navigation'
+import { createRecoveryPoint } from './backup'
 import { Project } from './project'
+import { restoreProject } from './restore'
 
 const migrations = resolve('drizzle')
 let dir: string
@@ -281,6 +283,116 @@ describe('master contents, anchors, and pins', () => {
     ).toBe(true)
     expect(current.navigation.state().nodes).toEqual([])
     expect(current.navigation.ensure().title).toBe('Master Contents')
+  })
+
+  it('follows a note heading through a rename and a deletion without matching its text', () => {
+    const headingId = '44444444-4444-4444-8444-444444444444'
+    const heading = (text: string) => ({
+      schemaVersion: 1 as const,
+      doc: {
+        type: 'doc',
+        content: [
+          {
+            type: 'heading',
+            attrs: { level: 1, headingId },
+            content: text ? [{ type: 'text', text }] : []
+          }
+        ]
+      }
+    })
+    const note = project.notes.create({
+      boardId: project.mainBoardId,
+      at: { x: 12, y: 34 },
+      content: heading('Cold open')
+    })
+    const before = project.boards
+      .get(project.mainBoardId)
+      .objects.find((item) => item.id === note.id)
+    const entry = project.navigation.addEntry({
+      parentId: null,
+      destination: {
+        kind: 'heading',
+        boardId: project.mainBoardId,
+        objectId: note.id,
+        headingId
+      }
+    })
+    expect(project.navigation.state().nodes[0]).toMatchObject({
+      label: 'Cold open',
+      available: true
+    })
+    const renamed = project.notes.saveContent({
+      id: note.id,
+      baseRevision: note.revision,
+      content: heading('Renamed')
+    })
+    expect(renamed.ok).toBe(true)
+    if (!renamed.ok) return
+    expect(project.navigation.state().nodes[0]?.label).toBe('Renamed')
+    project.navigation.setLabel(entry.id, entry.revision, 'Keep mine')
+    const again = project.notes.saveContent({
+      id: note.id,
+      baseRevision: renamed.revision,
+      content: heading('Renamed again')
+    })
+    expect(again.ok).toBe(true)
+    if (!again.ok) return
+    expect(project.navigation.state().nodes.find((node) => node.id === entry.id)?.label).toBe(
+      'Keep mine'
+    )
+    const cleared = project.notes.saveContent({
+      id: note.id,
+      baseRevision: again.revision,
+      content: { schemaVersion: 1, doc: { type: 'doc', content: [{ type: 'paragraph' }] } }
+    })
+    expect(cleared.ok).toBe(true)
+    const gone = project.navigation.state().nodes.find((node) => node.id === entry.id)
+    expect(gone?.available).toBe(false)
+    expect(gone?.label).toBe('Keep mine')
+    const after = project.boards
+      .get(project.mainBoardId)
+      .objects.find((item) => item.id === note.id)
+    expect(after).toMatchObject({ x: before?.x, y: before?.y })
+    expect(JSON.stringify(after?.data)).not.toContain(headingId)
+  })
+
+  it('keeps contents, anchors, and pins through a project restore', async () => {
+    const section = project.navigation.addSection(null, 'Kept')
+    const anchor = project.navigation.createAnchor({
+      boardId: project.mainBoardId,
+      name: 'Door',
+      mode: 'fixed_point',
+      x: 3,
+      y: 4
+    })
+    const pin = project.navigation.addPin({
+      destination: { kind: 'board', boardId: project.mainBoardId }
+    })
+    const vault = join(dir, 'vault')
+    const manifest = await createRecoveryPoint({
+      sqlite: project.connection,
+      projectPath: project.path,
+      projectId: project.id,
+      projectName: 'Navigation',
+      vaultRoot: vault,
+      kind: 'manual'
+    })
+    const restored = await restoreProject({
+      vaultRoot: vault,
+      manifest,
+      parentDir: dir,
+      name: 'Restored',
+      migrationsFolder: migrations,
+      vaultFor: () => join(dir, 'vault-restored')
+    })
+    const opened = await Project.open(restored.path, migrations, {
+      vaultFor: () => join(dir, 'vault-restored')
+    })
+    const state = opened.navigation.state()
+    expect(state.nodes.map((node) => node.id)).toContain(section.id)
+    expect(state.anchors.map((item) => item.id)).toContain(anchor.id)
+    expect(state.pins.map((item) => item.id)).toContain(pin.id)
+    opened.close()
   })
 
   it('does not change the reader resume while preparing a collection link', () => {

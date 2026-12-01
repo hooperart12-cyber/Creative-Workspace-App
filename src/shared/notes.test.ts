@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { headingLabel, noteHasHeading } from './notes'
 import {
   DEFAULT_APPEARANCE,
   MAX_NOTE_BYTES,
@@ -19,6 +20,25 @@ const p = (text: string, marks?: RichNode['marks']): RichNode => ({
   content: [{ type: 'text', text, ...(marks ? { marks } : {}) }]
 })
 const doc = (...content: RichNode[]): RichNode => ({ type: 'doc', content })
+
+describe('heading identity', () => {
+  it('keeps a stored heading id and does not invent one', () => {
+    const id = '44444444-4444-4444-8444-444444444444'
+    const input = doc({
+      type: 'heading',
+      attrs: { level: 1, headingId: id },
+      content: [{ type: 'text', text: 'Cold open' }]
+    })
+    const clean = sanitizeDoc(input)
+    expect(sanitizeDoc(clean)).toEqual(clean)
+    expect(JSON.stringify(clean)).toContain(id)
+    const stored = { content: { schemaVersion: 1, doc: clean } }
+    expect(headingLabel(stored, id)).toBe('Cold open')
+    expect(noteHasHeading(stored, 'Cold open')).toBe(false)
+    const untitled = sanitizeDoc(doc({ type: 'heading', attrs: { level: 2 }, content: [] }))
+    expect(JSON.stringify(untitled)).not.toContain('headingId')
+  })
+})
 
 describe('sanitizeDoc', () => {
   it('keeps supported formatting and is canonical', () => {

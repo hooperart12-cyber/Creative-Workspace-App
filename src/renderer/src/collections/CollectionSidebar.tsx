@@ -505,6 +505,10 @@ function CollectionRow({
         onDragStart={(event) => {
           dragging = { kind: 'collection', id: collection.id, folderId: collection.folderId }
           event.dataTransfer.setData(COLLECTION_MIME, collection.id)
+          event.dataTransfer.setData(
+            'application/x-cw-nav-source',
+            JSON.stringify({ kind: 'collection', collectionId: collection.id })
+          )
           event.dataTransfer.effectAllowed = 'move'
         }}
         onDragEnd={() => {

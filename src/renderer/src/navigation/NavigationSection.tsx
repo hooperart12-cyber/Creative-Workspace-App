@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import type { Destination } from '@shared/destinations'
-import type { NavState, NavUndo, TocNodeView } from '@shared/navigation'
+import {
+  dropPlacement,
+  NAV_SOURCE_MIME,
+  type NavState,
+  type NavUndo,
+  type TocNodeView
+} from '@shared/navigation'
+import { navDragDestination } from './drag'
 import { navigateTo, previewDestination } from '../relations/navigate'
 import { useCanvasStore } from '../store/canvasStore'
 import { reportError } from '../store/projectStore'
@@ -10,6 +17,13 @@ const OPEN_KEY = 'cw-nav-open'
 const TOC_KEY = 'cw-toc-open'
 const PINS_KEY = 'cw-pins-open'
 const NODES_KEY = 'cw-toc-nodes'
+const SCROLL_KEY = 'cw-toc-scroll'
+const NAV_TYPES = [
+  NAV_SOURCE_MIME,
+  'application/x-cw-board',
+  'application/x-cw-collection',
+  'application/x-cw-toc-node'
+]
 const ROW_LIMIT = 80
 
 function readFlag(key: string, fallback: boolean): boolean {
@@ -177,18 +191,33 @@ export function NavigationSection() {
       rememberExpanded(next)
     }
     if (event.key === 'Enter') {
+      const target = event.target
+      if (target instanceof HTMLElement && target.closest('button, a, input, select, textarea')) {
+        return
+      }
       event.preventDefault()
       activate(node)
     }
   }
 
-  const acceptBoard = (parentId: string | null, board: string) => {
+  const acceptDestination = (parentId: string | null, destination: Destination | null) => {
+    if (!destination) return
     void run(() =>
       window.api.invoke('nav:addEntry', {
         parentId,
-        destination: { kind: 'board', boardId: board }
+        destination
       })
     )
+  }
+
+  const destinationFromDrop = (transfer: DataTransfer) => {
+    const payload = navDragDestination(transfer)
+    if (payload) return payload
+    const board = transfer.getData('application/x-cw-board')
+    if (board) return { kind: 'board' as const, boardId: board }
+    const collection = transfer.getData('application/x-cw-collection')
+    if (collection) return { kind: 'collection' as const, collectionId: collection }
+    return null
   }
 
   return (
@@ -297,7 +326,10 @@ export function NavigationSection() {
                       const parent = state.nodes.find(
                         (node) => node.id === selected && node.nodeType === 'section'
                       )
-                      acceptBoard(parent?.id ?? null, event.target.value)
+                      acceptDestination(parent?.id ?? null, {
+                        kind: 'board',
+                        boardId: event.target.value
+                      })
                       setForm(null)
                     }}
                   >
@@ -344,7 +376,38 @@ export function NavigationSection() {
                   </button>
                 </form>
               )}
-              <div role="tree" aria-label="Master contents" className="max-h-64 overflow-auto">
+              <div
+                role="tree"
+                aria-label="Master contents"
+                className="max-h-64 overflow-auto"
+                ref={(node) => {
+                  if (!node) return
+                  const saved = Number(sessionStorage.getItem(SCROLL_KEY) ?? '0')
+                  if (Number.isFinite(saved) && node.scrollTop === 0 && saved > 0)
+                    node.scrollTop = saved
+                }}
+                onScroll={(event) => {
+                  try {
+                    sessionStorage.setItem(SCROLL_KEY, String(event.currentTarget.scrollTop))
+                  } catch {
+                    // Scroll position is only for this window.
+                  }
+                }}
+                onDragOver={(event) => {
+                  if (flat.rows.length > 0) return
+                  const types = [...event.dataTransfer.types]
+                  if (!NAV_TYPES.some((type) => types.includes(type))) return
+                  if (types.includes('application/x-cw-toc-node')) return
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = 'copy'
+                }}
+                onDrop={(event) => {
+                  if (flat.rows.length > 0) return
+                  event.preventDefault()
+                  event.stopPropagation()
+                  acceptDestination(null, destinationFromDrop(event.dataTransfer))
+                }}
+              >
                 {flat.rows.map(({ node, depth }) => (
                   <div
                     key={node.id}
@@ -353,6 +416,7 @@ export function NavigationSection() {
                     aria-expanded={node.nodeType === 'section' ? expanded.has(node.id) : undefined}
                     draggable
                     style={{ paddingLeft: 8 + depth * 12 }}
+                    data-drop-place={drop?.id === node.id ? drop.place : undefined}
                     className={`flex items-center gap-1 rounded px-1 py-0.5 text-xs ${selected === node.id ? 'bg-accent/10' : ''} ${drop?.id === node.id ? 'ring-1 ring-accent' : ''}`}
                     onClick={() => setSelected(node.id)}
                     onDoubleClick={() => activate(node)}
@@ -361,13 +425,12 @@ export function NavigationSection() {
                       event.dataTransfer.effectAllowed = 'move'
                     }}
                     onDragOver={(event) => {
-                      const types = event.dataTransfer.types
-                      if (
-                        !types.includes('application/x-cw-toc-node') &&
-                        !types.includes('application/x-cw-board')
-                      )
-                        return
+                      const types = [...event.dataTransfer.types]
+                      if (!NAV_TYPES.some((type) => types.includes(type))) return
                       event.preventDefault()
+                      event.dataTransfer.dropEffect = types.includes('application/x-cw-toc-node')
+                        ? 'move'
+                        : 'copy'
                       const bounds = event.currentTarget.getBoundingClientRect()
                       const place =
                         event.clientY < bounds.top + bounds.height / 3
@@ -382,30 +445,37 @@ export function NavigationSection() {
                     }}
                     onDrop={(event) => {
                       event.preventDefault()
-                      const place = drop?.place ?? 'after'
-                      const board = event.dataTransfer.getData('application/x-cw-board')
+                      event.stopPropagation()
+                      const place = drop?.id === node.id ? drop.place : 'after'
                       const moving = event.dataTransfer.getData('application/x-cw-toc-node')
+                      const incoming = destinationFromDrop(event.dataTransfer)
                       setDrop(null)
-                      if (board) {
-                        const parent =
-                          place === 'inside' && node.nodeType === 'section'
-                            ? node.id
-                            : node.parentId
-                        acceptBoard(parent, board)
+                      if (!state) return
+                      const siblings = state.nodes
+                        .filter(
+                          (item) =>
+                            item.parentId ===
+                              (place === 'inside' && node.nodeType === 'section'
+                                ? node.id
+                                : node.parentId) && item.id !== moving
+                        )
+                        .sort((a, b) => a.orderKey - b.orderKey)
+                      const placed = dropPlacement(place, node, siblings)
+                      if (incoming) {
+                        acceptDestination(placed.parentId, incoming)
                         return
                       }
-                      if (!moving || moving === node.id || !state) return
+                      if (!moving || moving === node.id) return
                       const movingNode = state.nodes.find((item) => item.id === moving)
                       if (!movingNode) return
-                      const parent =
-                        place === 'inside' && node.nodeType === 'section' ? node.id : node.parentId
-                      const siblings = state.nodes
-                        .filter((item) => item.parentId === parent && item.id !== moving)
-                        .sort((a, b) => a.orderKey - b.orderKey)
-                      const index = siblings.findIndex((item) => item.id === node.id)
-                      const at = place === 'before' ? Math.max(0, index) : index + 1
                       void run(() =>
-                        window.api.invoke('nav:moveNode', moving, parent, at, movingNode.revision)
+                        window.api.invoke(
+                          'nav:moveNode',
+                          moving,
+                          placed.parentId,
+                          placed.index,
+                          movingNode.revision
+                        )
                       )
                     }}
                   >
@@ -502,6 +572,51 @@ export function NavigationSection() {
   )
 }
 
+function RenameControl({
+  node,
+  run
+}: {
+  node: TocNodeView
+  run: (work: () => Promise<{ undo?: NavUndo } | void>) => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(node.label)
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className="text-[10px]"
+        onClick={() => {
+          setValue(node.label)
+          setOpen(true)
+        }}
+      >
+        Rename
+      </button>
+    )
+  }
+  return (
+    <form
+      className="flex gap-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void run(() => window.api.invoke('nav:setLabel', node.id, node.revision, value))
+        setOpen(false)
+      }}
+    >
+      <input
+        aria-label="Custom label"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        className="w-24 rounded border border-line bg-canvas px-1 py-0.5 text-xs"
+      />
+      <button type="submit" className="text-[10px]">
+        Save label
+      </button>
+    </form>
+  )
+}
+
 function NodeActions({
   state,
   selected,
@@ -533,6 +648,7 @@ function NodeActions({
           Retarget
         </button>
       )}
+      {node.destination && <RenameControl node={node} run={run} />}
       {node.destination && !node.available && (
         <button
           type="button"

@@ -645,11 +645,12 @@ MyProject.cwproj/
 - A named anchor is its own id. An M8 camera link stays a stored x, y, and zoom. Follow-object anchors store fractions of the object's own width and height and use the object's current position and rotation. Groups do not add a second transform: each object already stores its own world position.
 - Pins are one ordered list with optional groups. A click opens the original. Preview uses the existing image viewer, PDF reader, or stack viewer. A collection, page, or note has no separate preview.
 - A new window stores its destination on that window's id before the page loads. Two opens do not share one pending target.
-- Note headings and PDF outline entries are not destinations. They have no id that survives an edit. A heading payload is rejected.
+- A note heading can be a destination only by a UUID stored on that heading. The id is assigned when the heading is created or edited, so an older note is not rewritten just by opening it. Renaming the text keeps the id. A deleted heading stays unresolved. The visible text is never the id.
+- A PDF heading can be a destination only when the outline item is a named destination. The reader resolves that name. If the name is missing, it says the heading is unavailable and does not jump to another heading. An outline item that is only a page position stays a page link.
 - A collection package does not include the master list or pins. A contents card from another project keeps the foreign id and is shown as unresolved. It is not attached to this project's list.
 - Reader resume is still written only by an active Reader session. Preparing a link or pinning a collection does not write it.
 
-**Not in this slice.** A second contents list, automatic generation, tabbed pin previews, a contents package format, heading-precise links, and M11 annotations.
+**Not in this slice.** A second contents list, automatic generation, tabbed pin previews, a contents package format, PDF headings that have no named destination, and M11 annotations.
 
 **Consequences.**
 

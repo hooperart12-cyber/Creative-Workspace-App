@@ -90,7 +90,7 @@ Use a project that already has two boards and one image card. M10 does not add a
 | 10.7 | Trash the board an entry points at. Restore it from the entry. Retarget the entry onto a different board. | The entry stays, labeled Unavailable. Restore makes that same board work. A board you merely renamed is not chosen for you. | The entry vanishes, or it silently points at a different board. |
 | 10.8 | Open the same destination with Open in a new window twice, quickly, on two different targets. Close the project and reopen it. | Each new window opens the target it was given. The list, anchors, and pins are still there. | Both windows open the latest target, or the list is gone after reopen. |
 
-**Not in M10.** Automatic contents from headings, boards, or collections. A tabbed or side-by-side pin preview. A second project contents list. Nested collection contents. A contents package format. Note and PDF headings are not exact links, because they have no stable id.
+**Not in M10.** Automatic contents from headings, boards, or collections. A tabbed or side-by-side pin preview. A second project contents list. Nested collection contents. A contents package format. A PDF outline item that is only a page position is not an exact heading link. Note headings use a stored id, and PDF headings use a named destination. Rows 10.1–10.8 stay a manual Windows check. They are not replaced by the automated tests.
 
 ### M8 — Connections, links, and comments (in progress)
 

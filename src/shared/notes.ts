@@ -9,7 +9,7 @@
  *   sizing     'auto' (height follows the text) or 'fixed' (text scrolls inside)
  */
 
-import { destinationFromHref, normalizePublicUrl } from './destinations'
+import { destinationFromHref, headingIdOf, normalizePublicUrl } from './destinations'
 
 export const NOTE_TYPE = 'text'
 export const NOTE_SCHEMA_VERSION = 1
@@ -231,6 +231,8 @@ function blockAttrs(type: string, attrs: Record<string, unknown>): Record<string
   if (type === 'heading') {
     const level = num(attrs.level, 1, 3)
     out.level = level === null ? 1 : Math.round(level)
+    const headingId = headingIdOf(attrs.headingId)
+    if (headingId) out.headingId = headingId
   }
   out.textAlign =
     typeof attrs.textAlign === 'string' && ALIGNMENTS.has(attrs.textAlign) ? attrs.textAlign : null
@@ -320,6 +322,37 @@ export function sameDoc(a: RichNode, b: RichNode): boolean {
   } catch {
     return JSON.stringify(a) === JSON.stringify(b)
   }
+}
+
+/** The visible text of the heading with this exact id, or null when that heading is gone. */
+export function headingLabel(data: unknown, headingId: string): string | null {
+  if (!isRecord(data)) return null
+  const content = data.content
+  if (!isRecord(content)) return null
+  return headingText(content.doc, headingId)
+}
+
+export function noteHasHeading(data: unknown, headingId: string): boolean {
+  return headingLabel(data, headingId) !== null
+}
+
+function headingText(node: unknown, headingId: string): string | null {
+  if (!isRecord(node)) return null
+  if (node.type === 'heading' && isRecord(node.attrs) && node.attrs.headingId === headingId) {
+    const text = Array.isArray(node.content)
+      ? node.content
+          .map((child) => (isRecord(child) && typeof child.text === 'string' ? child.text : ''))
+          .join('')
+          .trim()
+      : ''
+    return text || 'Heading'
+  }
+  if (!Array.isArray(node.content)) return null
+  for (const child of node.content) {
+    const found = headingText(child, headingId)
+    if (found) return found
+  }
+  return null
 }
 
 // ── Plain text ───────────────────────────────────────────────────────────────

@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Dialog } from 'radix-ui'
 import { EditorContent } from '@tiptap/react'
 import { readNote } from '@shared/notes'
@@ -5,6 +6,7 @@ import { NoteFormatPanel } from './NoteFormatPanel'
 import { noteBoxCss } from './NoteNode'
 import { useNoteStore } from './noteStore'
 import { FormatButtons, LinkEditor, NoteNotices, SaveStatusBadge } from './NoteToolbar'
+import { showNotice } from '../store/projectStore'
 import { endEditing, placePendingCaret, setMode, useEditedObject, useNoteEditor } from './session'
 
 /** Comfortable reading width for the expanded editor (wider notes keep their own width). */
@@ -23,6 +25,21 @@ export function ExpandedNoteEditor() {
   const object = useEditedObject()
   const open = editing?.mode === 'expanded' && !!editor && !!object
   const read = object ? readNote(object.data) : null
+  useEffect(() => {
+    if (!editor) return
+    const onFocus = (event: Event) => {
+      const headingId = (event as CustomEvent<{ headingId?: string }>).detail?.headingId
+      if (!headingId) return
+      const target = editor.view.dom.querySelector(`[data-heading-id="${CSS.escape(headingId)}"]`)
+      if (!(target instanceof HTMLElement)) {
+        showNotice('That heading is unavailable.')
+        return
+      }
+      target.scrollIntoView({ block: 'center' })
+    }
+    document.addEventListener('cw-focus-heading', onFocus)
+    return () => document.removeEventListener('cw-focus-heading', onFocus)
+  }, [editor])
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => !next && void endEditing()}>
