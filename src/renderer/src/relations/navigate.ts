@@ -1,13 +1,57 @@
 /** Opens an internal destination in this window only. */
 import { destinationFromHref, type Destination } from '@shared/destinations'
+import { beginEditing } from '../notes/session'
+import { anchorViewport, type PreparedTarget } from '@shared/navigation'
 import { fitViewport } from '../canvas/geometry'
 import { objectBounds } from '../canvas/geometry'
 import { useCanvasStore } from '../store/canvasStore'
+import { showNotice } from '../store/projectStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 
 export async function navigateTo(destination: Destination): Promise<void> {
   if (destination.kind === 'url') {
     await window.api.invoke('links:open', destination.href)
+    return
+  }
+  const prepared = await window.api.invoke('nav:prepare', destination)
+  if (!prepared.ok || !prepared.destination) {
+    showNotice(prepared.reason ?? 'That destination is unavailable.')
+    return
+  }
+  await openPrepared(prepared)
+}
+
+/** A preview uses an existing read-only viewer. It does not open the M9 reader. */
+export async function previewDestination(destination: Destination): Promise<void> {
+  const prepared = await window.api.invoke('nav:prepare', destination)
+  if (!prepared.ok || !prepared.destination) {
+    showNotice(prepared.reason ?? 'That destination is unavailable.')
+    return
+  }
+  if (prepared.preview === 'image' && prepared.destination.kind === 'object') {
+    useCanvasStore.getState().setViewerObjectId(prepared.destination.objectId)
+    return
+  }
+  if (
+    prepared.preview === 'pdf' &&
+    (prepared.destination.kind === 'pdf' || prepared.destination.kind === 'object')
+  ) {
+    const page = prepared.destination.kind === 'pdf' ? prepared.destination.page : 1
+    useCanvasStore.getState().setPdfReader(prepared.destination.objectId, page)
+    return
+  }
+  if (prepared.preview === 'stack') {
+    await openPrepared(prepared)
+    return
+  }
+  showNotice('Open the original. This item has no separate preview.')
+}
+
+async function openPrepared(prepared: PreparedTarget): Promise<void> {
+  const destination = prepared.destination
+  if (!destination) return
+  if (destination.kind === 'toc') {
+    document.dispatchEvent(new CustomEvent('cw-open-toc'))
     return
   }
   if (destination.kind === 'collection') {
@@ -18,10 +62,44 @@ export async function navigateTo(destination: Destination): Promise<void> {
     useWorkspaceStore.getState().openPlanner(destination.collectionId, destination.pageId)
     return
   }
+  if (destination.kind === 'url') {
+    await window.api.invoke('links:open', destination.href)
+    return
+  }
+  if (destination.kind === 'anchor') return
+  if (destination.kind === 'heading') {
+    const workspace = useWorkspaceStore.getState()
+    if (workspace.board?.id !== destination.boardId) await workspace.openBoard(destination.boardId)
+    const object = useWorkspaceStore
+      .getState()
+      .board?.objects.find((item) => item.id === destination.objectId)
+    if (!object) {
+      showNotice('That heading is unavailable.')
+      return
+    }
+    if (object.type === 'text') {
+      const opened = await beginEditing(object.id, { mode: 'expanded' })
+      if (!opened) return
+      document.dispatchEvent(
+        new CustomEvent('cw-focus-heading', { detail: { headingId: destination.headingId } })
+      )
+      return
+    }
+    if (object.type === 'document') {
+      useCanvasStore.getState().setPdfReader(object.id, 1, destination.headingId)
+      return
+    }
+    showNotice('That heading is unavailable.')
+    return
+  }
   const workspace = useWorkspaceStore.getState()
   if (workspace.board?.id !== destination.boardId) await workspace.openBoard(destination.boardId)
   const board = useWorkspaceStore.getState().board
   const canvas = useCanvasStore.getState()
+  if (prepared.camera) {
+    canvas.setViewport(anchorViewport(canvas.viewport.zoom, canvas.viewSize, prepared.camera))
+    return
+  }
   if (destination.kind === 'camera') {
     canvas.setViewport({ x: destination.x, y: destination.y, zoom: destination.zoom })
     return

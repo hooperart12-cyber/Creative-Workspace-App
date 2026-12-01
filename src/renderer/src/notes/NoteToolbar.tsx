@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useEditorState, type Editor } from '@tiptap/react'
-import { destinationHref } from '@shared/destinations'
+import { destinationHref, headingIdOf } from '@shared/destinations'
+import { reportError } from '../store/projectStore'
+import { useWorkspaceStore } from '../store/workspaceStore'
 import { isSafeLink } from '@shared/notes'
 import { useCanvasStore } from '../store/canvasStore'
 import { setNoteLinkHandler } from '../relations/relationActions'
@@ -105,6 +107,31 @@ export function FormatButtons({ editor, expanded }: { editor: Editor; expanded?:
         <option value="h2">Heading 2</option>
         <option value="h3">Heading 3</option>
       </select>
+      {state.block.startsWith('h') && (
+        <ToolButton
+          label="Add heading to contents"
+          wide
+          disabled={disabled}
+          onClick={() => {
+            const boardId = useWorkspaceStore.getState().board?.id
+            const objectId = useNoteStore.getState().editing?.objectId
+            if (!boardId || !objectId) return
+            let headingId = headingIdOf(editor.getAttributes('heading').headingId)
+            if (!headingId) {
+              headingId = crypto.randomUUID()
+              editor.commands.updateAttributes('heading', { headingId })
+            }
+            void window.api
+              .invoke('nav:addEntry', {
+                parentId: null,
+                destination: { kind: 'heading', boardId, objectId, headingId }
+              })
+              .catch((error) => reportError(error))
+          }}
+        >
+          Contents
+        </ToolButton>
+      )}
       <ToolDivider />
       <ToolButton
         label="Bold"

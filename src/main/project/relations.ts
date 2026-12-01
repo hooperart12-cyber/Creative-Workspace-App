@@ -22,6 +22,8 @@ import {
   collectionPages,
   collections,
   commentMessages,
+  masterToc,
+  navAnchors,
   linkPreviews,
   stackSlides
 } from '../db/schema'
@@ -389,6 +391,21 @@ export class RelationRepository {
         .all()
         .map((row) => row.id)
     )
+    const anchorIds = new Set(
+      this.db
+        .select({ id: navAnchors.id })
+        .from(navAnchors)
+        .where(isNull(navAnchors.deletedAt))
+        .all()
+        .map((row) => row.id)
+    )
+    const tocIds = new Set(
+      this.db
+        .select({ id: masterToc.id })
+        .from(masterToc)
+        .all()
+        .map((row) => row.id)
+    )
     const issues: { kind: string; id: string; boardId: string; detail: string }[] = []
     for (const row of rows) {
       const data = row.data ?? {}
@@ -418,7 +435,16 @@ export class RelationRepository {
         const destination = parseDestination(data.destination)
         if (
           destination &&
-          destinationMissing(destination, ids, boardIds, slideIds, collectionIds, pageIds)
+          destinationMissing(
+            destination,
+            ids,
+            boardIds,
+            slideIds,
+            collectionIds,
+            pageIds,
+            anchorIds,
+            tocIds
+          )
         )
           issues.push({
             kind: 'link',
@@ -502,6 +528,21 @@ export class RelationRepository {
         .all()
         .map((item) => item.id)
     )
+    const anchorIds = new Set(
+      this.db
+        .select({ id: navAnchors.id })
+        .from(navAnchors)
+        .where(isNull(navAnchors.deletedAt))
+        .all()
+        .map((item) => item.id)
+    )
+    const tocIds = new Set(
+      this.db
+        .select({ id: masterToc.id })
+        .from(masterToc)
+        .all()
+        .map((item) => item.id)
+    )
     const next = repairedData(
       before,
       row.type,
@@ -511,7 +552,9 @@ export class RelationRepository {
       groups,
       liveBoards,
       collectionIds,
-      pageIds
+      pageIds,
+      anchorIds,
+      tocIds
     )
     let linkedBoardId: string | null | undefined
     if (typeof next.linkedWait === 'string') {
@@ -600,9 +643,13 @@ function destinationMissing(
   liveBoards: Set<string>,
   liveSlides: Set<string>,
   liveCollections: Set<string>,
-  livePages: Set<string>
+  livePages: Set<string>,
+  liveAnchors: Set<string> = new Set(),
+  liveTocs: Set<string> = new Set()
 ): boolean {
   if (destination.kind === 'url') return false
+  if (destination.kind === 'anchor') return !liveAnchors.has(destination.anchorId)
+  if (destination.kind === 'toc') return !liveTocs.has(destination.tocId)
   if (destination.kind === 'collection') return !liveCollections.has(destination.collectionId)
   if (destination.kind === 'page')
     return !livePages.has(destination.pageId) || !liveCollections.has(destination.collectionId)
@@ -622,7 +669,9 @@ function repairedData(
   liveGroups: Set<string>,
   liveBoards: Set<string>,
   liveCollections: Set<string>,
-  livePages: Set<string>
+  livePages: Set<string>,
+  liveAnchors: Set<string> = new Set(),
+  liveTocs: Set<string> = new Set()
 ): Record<string, unknown> {
   if (type === 'connection') {
     const connection = parseConnection(raw)
@@ -696,7 +745,16 @@ function repairedData(
   const destination = parseDestination(raw.destination)
   const missing =
     !!destination &&
-    destinationMissing(destination, liveObjects, liveBoards, liveSlides, liveCollections, livePages)
+    destinationMissing(
+      destination,
+      liveObjects,
+      liveBoards,
+      liveSlides,
+      liveCollections,
+      livePages,
+      liveAnchors,
+      liveTocs
+    )
   const held = raw.referenceHeld === true
   if (!missing && !held) throw new Error('Nothing there needs repair.')
   if (held && action !== 'reattach') throw new Error('Nothing there needs repair.')

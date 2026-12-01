@@ -21,6 +21,7 @@ import { NoteRepository } from './notes'
 import { ObjectRepository } from './objects'
 import { pendingMigrationTags, readChangeRevision, readProjectIdentity } from './schemaInfo'
 import { CollectionRepository } from './collections'
+import { NavigationRepository } from './navigation'
 import { RelationRepository } from './relations'
 import { SearchRepository } from './search'
 import { StackRepository } from './stacks'
@@ -50,6 +51,7 @@ export class Project {
   readonly stacks: StackRepository
   readonly relations: RelationRepository
   readonly collections: CollectionRepository
+  readonly navigation: NavigationRepository
 
   private constructor(
     readonly path: string,
@@ -74,6 +76,7 @@ export class Project {
     this.stacks = new StackRepository(db, this.boards)
     this.relations = new RelationRepository(db, this.boards)
     this.collections = new CollectionRepository(db)
+    this.navigation = new NavigationRepository(db, this.boards, this.objects, this.collections)
     this.stacks.normalizeDisplayed()
   }
 

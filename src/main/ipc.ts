@@ -13,6 +13,8 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import { IMAGE_EXTENSIONS, SUPPORTED_IMAGES_LABEL } from '@shared/assets'
+import { parseDestination, type Destination } from '@shared/destinations'
+import { rememberLaunch, takeLaunch } from '@shared/navigation'
 import { isDangerousExtension } from '@shared/files'
 import type { IpcChannel, IpcEventChannel, IpcEvents, IpcRequests } from '@shared/ipc'
 import { isSafeLink } from '@shared/notes'
@@ -35,6 +37,9 @@ import type { Project } from './project/project'
 import type { ProjectRegistry } from './project/projectRegistry'
 import type { RecentProjects } from './project/recentProjects'
 import { createWindow } from './windows'
+
+/** One destination per new window. Two opens cannot share a single pending target. */
+const launchDestinations = new Map<number, Destination>()
 
 type Handler<C extends IpcChannel> = (
   event: IpcMainInvokeEvent,
@@ -176,7 +181,30 @@ const SAVE_CHANNELS = new Set<string>([
   'collections:addNav',
   'collections:renameNav',
   'collections:removeNav',
-  'collections:importPackage'
+  'collections:importPackage',
+  'nav:renameToc',
+  'nav:addSection',
+  'nav:addEntry',
+  'nav:setLabel',
+  'nav:useSourceLabel',
+  'nav:setDestination',
+  'nav:moveNode',
+  'nav:trashNode',
+  'nav:restoreNode',
+  'nav:undo',
+  'nav:createAnchor',
+  'nav:updateAnchor',
+  'nav:trashAnchor',
+  'nav:restoreAnchor',
+  'nav:createGroup',
+  'nav:renameGroup',
+  'nav:trashGroup',
+  'nav:addPin',
+  'nav:movePin',
+  'nav:setPinLabel',
+  'nav:trashPin',
+  'nav:restoreTarget',
+  'nav:placeCard'
 ])
 
 function handle<C extends IpcChannel>(channel: C, handler: Handler<C>): void {
@@ -804,11 +832,160 @@ export function registerIpcHandlers(registry: ProjectRegistry, recent: RecentPro
   handle('recent:remove', (_event, path) => recent.remove(path))
 
   handle('window:openNew', async (event, options) => {
-    const window = createWindow({ boardId: options?.boardId })
+    const destination = options?.destination ? parseDestination(options.destination) : null
+    if (options?.destination && !destination) throw new Error('That destination cannot be opened.')
+    const boardId =
+      destination && 'boardId' in destination && destination.boardId
+        ? destination.boardId
+        : options?.boardId
+    const window = createWindow({ boardId }, (created) => {
+      if (destination) rememberLaunch(launchDestinations, created.webContents.id, destination)
+    })
     const project = await registry.share(event.sender.id, window.webContents.id)
     if (project) window.setTitle(`${project.summary().name} — Creative Workspace`)
     trackWindow(window, registry)
   })
+
+  handle('window:takeLaunch', (event) => takeLaunch(launchDestinations, event.sender.id))
+
+  handle('nav:state', (event) => requireProject(event).navigation.state())
+  handle('nav:renameToc', (event, title, revision) => {
+    const project = requireProject(event)
+    const result = project.navigation.renameToc(title, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:addSection', (event, parentId, label) => {
+    const project = requireProject(event)
+    const result = project.navigation.addSection(parentId, label)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:addEntry', (event, input) => {
+    const project = requireProject(event)
+    const result = project.navigation.addEntry(input)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:setLabel', (event, id, revision, label) => {
+    const project = requireProject(event)
+    const result = project.navigation.setLabel(id, revision, label)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:useSourceLabel', (event, id, revision) => {
+    const project = requireProject(event)
+    const result = project.navigation.useSourceLabel(id, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:setDestination', (event, id, revision, destination) => {
+    const project = requireProject(event)
+    const result = project.navigation.setDestination(id, revision, destination)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:moveNode', (event, id, parentId, index, revision) => {
+    const project = requireProject(event)
+    const result = project.navigation.moveNode(id, parentId, index, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:trashNode', (event, id, revision, mode) => {
+    const project = requireProject(event)
+    const result = project.navigation.trashNode(id, revision, mode)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:restoreNode', (event, id) => {
+    const project = requireProject(event)
+    project.navigation.restoreNode(id)
+    broadcastContent(project)
+  })
+  handle('nav:undo', (event, action) => {
+    const project = requireProject(event)
+    project.navigation.undo(action)
+    broadcastContent(project)
+  })
+  handle('nav:createAnchor', (event, input) => {
+    const project = requireProject(event)
+    const result = project.navigation.createAnchor(input)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:updateAnchor', (event, id, revision, patch) => {
+    const project = requireProject(event)
+    const result = project.navigation.updateAnchor(id, revision, patch)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:trashAnchor', (event, id, revision) => {
+    const project = requireProject(event)
+    const result = project.navigation.trashAnchor(id, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:restoreAnchor', (event, id) => {
+    const project = requireProject(event)
+    project.navigation.restoreAnchor(id)
+    broadcastContent(project)
+  })
+  handle('nav:createGroup', (event, name) => {
+    const project = requireProject(event)
+    const result = project.navigation.createGroup(name)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:renameGroup', (event, id, name, revision) => {
+    const project = requireProject(event)
+    const result = project.navigation.renameGroup(id, name, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:trashGroup', (event, id, mode) => {
+    const project = requireProject(event)
+    project.navigation.trashGroup(id, mode)
+    broadcastContent(project)
+  })
+  handle('nav:addPin', (event, input) => {
+    const project = requireProject(event)
+    const result = project.navigation.addPin(input)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:movePin', (event, id, groupId, index, revision) => {
+    const project = requireProject(event)
+    const result = project.navigation.movePin(id, groupId, index, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:setPinLabel', (event, id, revision, label) => {
+    const project = requireProject(event)
+    const result = project.navigation.setPinLabel(id, revision, label)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:trashPin', (event, id, revision) => {
+    const project = requireProject(event)
+    const result = project.navigation.trashPin(id, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:prepare', (event, destination) =>
+    requireProject(event).navigation.prepare(destination)
+  )
+  handle('nav:restoreTarget', (event, destination) => {
+    const project = requireProject(event)
+    project.navigation.restoreTarget(destination)
+    broadcastContent(project)
+  })
+  handle('nav:placeCard', (event, boardId, at, view) => {
+    const project = requireProject(event)
+    const result = project.navigation.placeCard(boardId, at, view)
+    broadcastContent(project)
+    return result
+  })
+  handle('nav:find', (event, text) => requireProject(event).navigation.find(text))
 
   handle('window:openReader', async (event, options) => {
     const window = createWindow({ pdfObjectId: options.objectId })

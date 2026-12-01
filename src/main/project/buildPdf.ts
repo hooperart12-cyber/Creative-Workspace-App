@@ -3,6 +3,11 @@ export interface PdfOutlineItem {
   title: string
   /** 1-based page number. */
   page: number
+  /**
+   * A PDF named destination. When set, the outline item points at this name
+   * rather than a bare page position. The name is the stable identity.
+   */
+  name?: string
 }
 
 export interface PdfPageSpec {
@@ -22,8 +27,15 @@ export function buildPdf(
   const specs = pages.map((page) => (typeof page === 'string' ? { text: page } : page))
   if (specs.length === 0) throw new Error('A PDF needs at least one page.')
   const outline = options?.outline ?? []
+  for (const item of outline) {
+    if (item.name && !/^[A-Za-z][A-Za-z0-9]{0,40}$/.test(item.name)) {
+      throw new Error(`Outline name "${item.name}" is not a PDF name.`)
+    }
+  }
   const pageObject = (index: number) => 4 + index * 2
   const outlineObject = 4 + specs.length * 2
+  const named = outline.filter((item) => item.name)
+  const destsObject = named.length ? outlineObject + (outline.length ? 1 + outline.length : 0) : 0
 
   const chunks: string[] = []
   const offsets: number[] = []
@@ -36,7 +48,8 @@ export function buildPdf(
 
   chunks.push('%PDF-1.4\n')
   const outlineRef = outline.length ? ` /Outlines ${outlineObject} 0 R` : ''
-  add(`<< /Type /Catalog /Pages 2 0 R${outlineRef} >>`)
+  const destsRef = destsObject ? ` /Dests ${destsObject} 0 R` : ''
+  add(`<< /Type /Catalog /Pages 2 0 R${outlineRef}${destsRef} >>`)
   const kids = specs.map((_, index) => `${pageObject(index)} 0 R`).join(' ')
   add(`<< /Type /Pages /Kids [${kids}] /Count ${specs.length} >>`)
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
@@ -63,10 +76,24 @@ export function buildPdf(
       const next = index < outline.length - 1 ? ` /Next ${id + 1} 0 R` : ''
       const prev = index > 0 ? ` /Prev ${id - 1} 0 R` : ''
       const height = page.height ?? 400
+      const dest = item.name
+        ? `/Dest /${item.name}`
+        : `/Dest [${pageObject(item.page - 1)} 0 R /XYZ 0 ${height} 0]`
       add(
-        `<< /Title (${escapePdfText(item.title)}) /Parent ${outlineObject} 0 R /Dest [${pageObject(item.page - 1)} 0 R /XYZ 0 ${height} 0]${prev}${next} >>`
+        `<< /Title (${escapePdfText(item.title)}) /Parent ${outlineObject} 0 R ${dest}${prev}${next} >>`
       )
     })
+  }
+
+  if (named.length) {
+    const entries = named
+      .map((item) => {
+        const page = specs[item.page - 1]
+        const height = page?.height ?? 400
+        return `/${item.name} [${pageObject(item.page - 1)} 0 R /XYZ 0 ${height} 0]`
+      })
+      .join(' ')
+    add(`<< ${entries} >>`)
   }
 
   const startxref = length()

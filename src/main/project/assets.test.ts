@@ -228,6 +228,11 @@ describe('AssetRepository.importFiles', () => {
     const { buildPdf } = await import('./buildPdf')
     const pdfPath = join(dir, 'chapter.pdf')
     const pdf = buildPdf(['Hello PDF', 'Second page'], { outline: [{ title: 'Second', page: 2 }] })
+    expect(pdf.includes('/Dests')).toBe(false)
+    const named = buildPdf(['Hello PDF'], {
+      outline: [{ title: 'Hello', page: 1, name: 'ColdOpen' }]
+    })
+    expect(named.includes('/Dest /ColdOpen')).toBe(true)
     writeFileSync(pdfPath, pdf)
     writeFileSync(join(dir, 'empty.pdf'), '')
     writeFileSync(join(dir, 'notes.pdf'), 'this is not a pdf')

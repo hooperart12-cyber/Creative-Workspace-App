@@ -12,6 +12,9 @@ export type Destination =
   | { kind: 'url'; href: string; title?: string }
   | { kind: 'collection'; collectionId: string; title?: string }
   | { kind: 'page'; collectionId: string; pageId: string; title?: string }
+  | { kind: 'anchor'; anchorId: string; boardId?: string; title?: string }
+  | { kind: 'toc'; tocId: string; title?: string }
+  | { kind: 'heading'; boardId: string; objectId: string; headingId: string; title?: string }
 
 const KINDS = new Set([
   'board',
@@ -22,11 +25,26 @@ const KINDS = new Set([
   'camera',
   'url',
   'collection',
-  'page'
+  'page',
+  'anchor',
+  'toc',
+  'heading'
 ])
 
 const id = (value: unknown): string | null =>
   typeof value === 'string' && UUID.test(value) ? value.toLowerCase() : null
+
+/** A stored heading identity. Titles and list positions are not accepted here. */
+export function headingIdOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (text.length < 1 || text.length > 200) return null
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index)
+    if (code < 32 || code === 127) return null
+  }
+  return text
+}
 
 const titleOf = (value: unknown): string | undefined => {
   if (typeof value !== 'string') return undefined
@@ -49,6 +67,26 @@ export function parseDestination(value: unknown): Destination | null {
     const pageId = id(raw.pageId)
     return collectionId && pageId
       ? { kind: 'page', collectionId, pageId, ...(title ? { title } : {}) }
+      : null
+  }
+  if (raw.kind === 'anchor') {
+    const anchorId = id(raw.anchorId)
+    const boardId = raw.boardId == null ? undefined : id(raw.boardId)
+    if (raw.boardId != null && !boardId) return null
+    return anchorId
+      ? { kind: 'anchor', anchorId, ...(boardId ? { boardId } : {}), ...(title ? { title } : {}) }
+      : null
+  }
+  if (raw.kind === 'toc') {
+    const tocId = id(raw.tocId)
+    return tocId ? { kind: 'toc', tocId, ...(title ? { title } : {}) } : null
+  }
+  if (raw.kind === 'heading') {
+    const boardId = id(raw.boardId)
+    const objectId = id(raw.objectId)
+    const headingId = headingIdOf(raw.headingId)
+    return boardId && objectId && headingId
+      ? { kind: 'heading', boardId, objectId, headingId, ...(title ? { title } : {}) }
       : null
   }
   if (raw.kind === 'url') {
@@ -90,6 +128,13 @@ export function parseDestination(value: unknown): Destination | null {
 /** Ids that identify the target. Titles are display-only and are not compared. */
 export function destinationIds(destination: Destination): string[] {
   if (destination.kind === 'url') return []
+  if (destination.kind === 'anchor')
+    return destination.boardId
+      ? [destination.anchorId, destination.boardId]
+      : [destination.anchorId]
+  if (destination.kind === 'toc') return [destination.tocId]
+  if (destination.kind === 'heading')
+    return [destination.boardId, destination.objectId, destination.headingId]
   if (destination.kind === 'collection') return [destination.collectionId]
   if (destination.kind === 'page') return [destination.collectionId, destination.pageId]
   if (destination.kind === 'board' || destination.kind === 'camera') return [destination.boardId]
@@ -109,6 +154,15 @@ export function remapDestination(
   detachOutside = false
 ): Destination | null {
   if (destination.kind === 'url') return destination
+  if (destination.kind === 'toc') return destination
+  if (destination.kind === 'anchor') {
+    const anchorId = ids.get(destination.anchorId) ?? destination.anchorId
+    const boardId = destination.boardId
+      ? (ids.get(destination.boardId) ?? (detachOutside ? null : destination.boardId))
+      : undefined
+    if (destination.boardId && !boardId) return { ...destination, anchorId }
+    return { ...destination, anchorId, ...(boardId ? { boardId } : {}) }
+  }
   const mapId = (value: string): string | null => {
     const next = ids.get(value)
     if (next) return next
@@ -241,6 +295,13 @@ export function readPreviewMeta(html: string): {
 /** `cw:` address for a destination, used inside a note link. External URLs stay http(s). */
 export function destinationHref(destination: Destination): string {
   if (destination.kind === 'url') return destination.href
+  if (destination.kind === 'anchor')
+    return destination.boardId
+      ? `cw://anchor/${destination.anchorId}/${destination.boardId}`
+      : `cw://anchor/${destination.anchorId}`
+  if (destination.kind === 'toc') return `cw://toc/${destination.tocId}`
+  if (destination.kind === 'heading')
+    return `cw://heading/${destination.boardId}/${destination.objectId}/${encodeURIComponent(destination.headingId)}`
   if (destination.kind === 'collection') return `cw://collection/${destination.collectionId}`
   if (destination.kind === 'page')
     return `cw://page/${destination.collectionId}/${destination.pageId}`
@@ -267,6 +328,16 @@ export function destinationFromHref(href: string): Destination | null {
   if (url.protocol !== 'cw:') return null
   const parts = url.pathname.split('/').filter(Boolean)
   const host = url.hostname
+  if (host === 'anchor' && parts[0])
+    return parseDestination({ kind: 'anchor', anchorId: parts[0], boardId: parts[1] })
+  if (host === 'toc' && parts[0]) return parseDestination({ kind: 'toc', tocId: parts[0] })
+  if (host === 'heading' && parts.length >= 3)
+    return parseDestination({
+      kind: 'heading',
+      boardId: parts[0],
+      objectId: parts[1],
+      headingId: decodeURIComponent(parts.slice(2).join('/'))
+    })
   if (host === 'collection' && parts[0])
     return parseDestination({ kind: 'collection', collectionId: parts[0] })
   if (host === 'page' && parts.length >= 2)

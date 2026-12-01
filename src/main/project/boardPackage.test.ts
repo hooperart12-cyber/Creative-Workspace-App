@@ -163,6 +163,113 @@ describe('board packages', () => {
     ).toBe(other.id)
     source.close()
   })
+
+  it('keeps one master contents list and remaps an in-scope anchor', async () => {
+    const source = await project('Source')
+    const png = await sharp({
+      create: { width: 4, height: 4, channels: 3, background: 'blue' }
+    })
+      .png()
+      .toBuffer()
+    const asset = await source.assets.importBytes('blue.png', png)
+    const board = source.mainBoardId
+    const [imageId] = source.objects.createImages({
+      boardId: board,
+      assetIds: [asset.id],
+      center: { x: 20, y: 20 }
+    })
+    const original = source.boards.get(board).objects.find((object) => object.id === imageId)
+    const master = source.navigation.ensure()
+    source.navigation.placeCard(board, { x: 30, y: 30 }, 'compact')
+    const anchor = source.navigation.createAnchor({
+      boardId: board,
+      name: 'Door',
+      mode: 'fixed_point',
+      x: 8,
+      y: 9
+    })
+    const chapter = source.collections.create({ title: 'Chapter', placeholderCount: 1 })
+    source.relations.createLink(
+      board,
+      { x: 40, y: 40 },
+      {
+        version: 1,
+        title: 'Door',
+        description: '',
+        layout: 'compact',
+        destination: { kind: 'anchor', anchorId: anchor.id, boardId: board }
+      }
+    )
+    source.relations.createLink(
+      board,
+      { x: 60, y: 60 },
+      {
+        version: 1,
+        title: 'Chapter',
+        description: '',
+        layout: 'compact',
+        destination: { kind: 'collection', collectionId: chapter.id }
+      }
+    )
+    source.navigation.addPin({ destination: { kind: 'board', boardId: board } })
+    const zip = join(dirs[0]!, 'nav.zip')
+    await exportBoardPackage({
+      project: source,
+      boardId: board,
+      destination: zip,
+      includeComments: false
+    })
+    const dest = await project('Dest')
+    const local = dest.navigation.ensure()
+    const first = await importBoardPackage({
+      project: dest,
+      zipPath: zip,
+      parentBoardId: dest.mainBoardId
+    })
+    await importBoardPackage({
+      project: dest,
+      zipPath: zip,
+      parentBoardId: dest.mainBoardId
+    })
+    const contents = dest.connection.prepare('SELECT COUNT(*) AS n FROM master_toc').get() as {
+      n: number
+    }
+    const stored = dest.connection.prepare('SELECT COUNT(*) AS n FROM assets').get() as {
+      n: number
+    }
+    expect(contents.n).toBe(1)
+    expect(stored.n).toBe(1)
+    expect(master.id).not.toBe(local.id)
+    const imported = dest.boards.get(first.boardId)
+    const card = imported.objects.find((object) => object.type === 'toc')
+    expect(card?.data).toMatchObject({ masterTocId: master.id })
+    const copied = dest.navigation.state().anchors.find((item) => item.name === 'Door')
+    expect(copied?.id).not.toBe(anchor.id)
+    const links = imported.objects.filter((object) => object.type === 'link')
+    const door = links.find(
+      (object) => parseDestination(object.data.destination)?.kind === 'anchor'
+    )
+    const outside = links.find(
+      (object) => parseDestination(object.data.destination)?.kind === 'collection'
+    )
+    expect(parseDestination(door?.data.destination)).toMatchObject({
+      kind: 'anchor',
+      anchorId: copied?.id
+    })
+    expect(parseDestination(outside?.data.destination)).toMatchObject({
+      kind: 'collection',
+      collectionId: chapter.id
+    })
+    expect(dest.navigation.prepare(outside?.data.destination).ok).toBe(false)
+    expect(dest.navigation.prepare({ kind: 'toc', tocId: master.id }).ok).toBe(false)
+    const image = imported.objects.find((object) => object.type === 'image')
+    expect(image).toMatchObject({ x: original?.x, y: original?.y })
+    expect(source.boards.get(board).objects.some((object) => object.id === imageId)).toBe(true)
+    expect(dest.navigation.state().pins).toEqual([])
+    expect(dest.navigation.state().nodes).toEqual([])
+    source.close()
+    dest.close()
+  })
 })
 
 async function badArchive(dir: string): Promise<string> {

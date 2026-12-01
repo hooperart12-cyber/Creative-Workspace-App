@@ -12,6 +12,7 @@ import type {
   TemplateData
 } from './collections'
 import type { Destination } from './destinations'
+import type { NavState, NavUndo, PreparedTarget } from './navigation'
 import type { ImageCrop } from './crop'
 import type { StackSettings } from './stacks'
 import type {
@@ -281,7 +282,144 @@ export interface IpcRequests {
   }
   'trash:empty': { args: []; result: PurgeResult }
   'dialog:pickFolder': { args: []; result: string | null }
-  'window:openNew': { args: [options?: { boardId?: string }]; result: void }
+  'window:openNew': {
+    args: [options?: { boardId?: string; destination?: Destination }]
+    result: void
+  }
+  'window:takeLaunch': { args: []; result: Destination | null }
+  'nav:state': { args: []; result: NavState }
+  'nav:renameToc': {
+    args: [title: string, revision: number]
+    result: { revision: number; undoTitle: string }
+  }
+  'nav:addSection': {
+    args: [parentId: string | null, label: string]
+    result: { id: string; revision: number; undo: NavUndo }
+  }
+  'nav:addEntry': {
+    args: [
+      input: {
+        parentId: string | null
+        destination: Destination
+        labelMode?: 'inherited' | 'custom'
+        customLabel?: string | null
+      }
+    ]
+    result: { id: string; revision: number; undo: NavUndo }
+  }
+  'nav:setLabel': {
+    args: [id: string, revision: number, label: string]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:useSourceLabel': {
+    args: [id: string, revision: number]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:setDestination': {
+    args: [id: string, revision: number, destination: Destination]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:moveNode': {
+    args: [id: string, parentId: string | null, index: number, revision: number]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:trashNode': {
+    args: [id: string, revision: number, mode: 'reparent' | 'subtree']
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:restoreNode': { args: [id: string]; result: void }
+  'nav:undo': { args: [action: NavUndo]; result: void }
+  'nav:createAnchor': {
+    args: [
+      input: {
+        boardId: string
+        name: string
+        mode: 'fixed_point' | 'fixed_region' | 'follow_object'
+        x?: number | null
+        y?: number | null
+        width?: number | null
+        height?: number | null
+        objectId?: string | null
+        localX?: number | null
+        localY?: number | null
+        localW?: number | null
+        localH?: number | null
+        cameraMode?: 'keep_zoom' | 'saved_zoom' | 'fit_region'
+        savedZoom?: number | null
+      }
+    ]
+    result: { id: string; revision: number }
+  }
+  'nav:updateAnchor': {
+    args: [
+      id: string,
+      revision: number,
+      patch: {
+        name?: string
+        x?: number | null
+        y?: number | null
+        width?: number | null
+        height?: number | null
+        localX?: number | null
+        localY?: number | null
+        localW?: number | null
+        localH?: number | null
+        cameraMode?: 'keep_zoom' | 'saved_zoom' | 'fit_region'
+        savedZoom?: number | null
+      }
+    ]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:trashAnchor': {
+    args: [id: string, revision: number]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:restoreAnchor': { args: [id: string]; result: void }
+  'nav:createGroup': { args: [name: string]; result: { id: string } }
+  'nav:renameGroup': {
+    args: [id: string, name: string, revision: number]
+    result: { revision: number }
+  }
+  'nav:trashGroup': { args: [id: string, mode: 'ungroup' | 'remove']; result: void }
+  'nav:addPin': {
+    args: [
+      input: {
+        destination: Destination
+        groupId?: string | null
+        labelMode?: 'inherited' | 'custom'
+        customLabel?: string | null
+        force?: boolean
+      }
+    ]
+    result: { id: string; revision: number; duplicate: boolean; undo: NavUndo }
+  }
+  'nav:movePin': {
+    args: [id: string, groupId: string | null, index: number, revision: number]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:setPinLabel': {
+    args: [id: string, revision: number, label: string]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:trashPin': {
+    args: [id: string, revision: number]
+    result: { revision: number; undo: NavUndo }
+  }
+  'nav:prepare': { args: [destination: Destination]; result: PreparedTarget }
+  'nav:restoreTarget': { args: [destination: Destination]; result: void }
+  'nav:placeCard': {
+    args: [boardId: string, at: { x: number; y: number }, view: 'compact' | 'expanded']
+    result: { id: string }
+  }
+  'nav:find': {
+    args: [text: string]
+    result: {
+      kind: 'toc' | 'section' | 'entry' | 'anchor' | 'pin'
+      id: string
+      label: string
+      destination: Destination | null
+    }[]
+  }
   /** Opens the PDF reader in its own window. Closing it does not close the project. */
   'window:openReader': { args: [options: { objectId: string }]; result: void }
   /** Creates an empty (or pre-filled) note and returns it. */
@@ -871,7 +1009,34 @@ export const IPC_CHANNELS = [
   'trash:empty',
   'dialog:pickFolder',
   'window:openNew',
+  'window:takeLaunch',
   'window:openReader',
+  'nav:state',
+  'nav:renameToc',
+  'nav:addSection',
+  'nav:addEntry',
+  'nav:setLabel',
+  'nav:useSourceLabel',
+  'nav:setDestination',
+  'nav:moveNode',
+  'nav:trashNode',
+  'nav:restoreNode',
+  'nav:undo',
+  'nav:createAnchor',
+  'nav:updateAnchor',
+  'nav:trashAnchor',
+  'nav:restoreAnchor',
+  'nav:createGroup',
+  'nav:renameGroup',
+  'nav:trashGroup',
+  'nav:addPin',
+  'nav:movePin',
+  'nav:setPinLabel',
+  'nav:trashPin',
+  'nav:prepare',
+  'nav:restoreTarget',
+  'nav:placeCard',
+  'nav:find',
   'notes:create',
   'notes:saveContent',
   'notes:updateStyle',

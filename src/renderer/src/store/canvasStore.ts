@@ -74,6 +74,8 @@ interface CanvasState {
     scope: 'free' | 'object' | 'stack' | 'slide'
   } | null
   pdfPage: number
+  /** A PDF named destination to open, or null for a plain page. */
+  pdfNamedDest: string | null
   showComments: boolean
   showProperties: boolean
   showIntegrity: boolean
@@ -124,7 +126,7 @@ interface CanvasState {
   setStackPreview: (preview: CanvasState['stackPreview']) => void
   setTool: (tool: CanvasState['tool'], pinned?: boolean) => void
   setCommentDraft: (draft: CanvasState['commentDraft']) => void
-  setPdfReader: (id: string | null, page?: number) => void
+  setPdfReader: (id: string | null, page?: number, namedDest?: string | null) => void
   setShowComments: (open: boolean) => void
   setShowProperties: (open: boolean) => void
   setShowIntegrity: (open: boolean) => void
@@ -188,6 +190,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   toolPinned: false,
   commentDraft: null,
   pdfPage: 1,
+  pdfNamedDest: null,
   showComments: false,
   showProperties: false,
   showIntegrity: false,
@@ -219,7 +222,7 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   },
   bumpHistory: () => set({ historyVersion: get().historyVersion + 1 }),
   setViewerObjectId: (viewerObjectId) => set({ viewerObjectId }),
-  setPdfReaderId: (pdfReaderId) => set({ pdfReaderId, pdfPage: 1 }),
+  setPdfReaderId: (pdfReaderId) => set({ pdfReaderId, pdfPage: 1, pdfNamedDest: null }),
   setFileDetailsId: (fileDetailsId) => set({ fileDetailsId }),
   setViewerAssetId: (viewerAssetId) => set({ viewerAssetId }),
   setPdfAsset: (pdfAsset) => set({ pdfAsset }),
@@ -240,7 +243,8 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
         tool === 'connect' ? false : get().connectPreview != null ? true : get().discardConnect
     }),
   setCommentDraft: (commentDraft) => set({ commentDraft }),
-  setPdfReader: (pdfReaderId, page = 1) => set({ pdfReaderId, pdfPage: page, pdfAsset: null }),
+  setPdfReader: (pdfReaderId, page = 1, pdfNamedDest = null) =>
+    set({ pdfReaderId, pdfPage: page, pdfNamedDest, pdfAsset: null }),
   setShowComments: (showComments) => set({ showComments }),
   setShowProperties: (showProperties) => set({ showProperties }),
   setShowIntegrity: (showIntegrity) => set({ showIntegrity }),

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { useCanvasStore, history } from '../store/canvasStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 import * as actions from './actions'
+import { destinationForCanvasItem } from '@shared/navigation'
+import { clearNavDrag, startNavDrag } from '../navigation/drag'
 import { NEW_OBJECT_MIME } from './CanvasView'
 import { BoardIcon } from '../components/icons'
 import { createNote } from '../notes/noteActions'
@@ -61,6 +63,7 @@ export function CanvasToolbar() {
         <ImageIcon />
         Image
       </button>
+      <ContentsDrag />
       <button
         draggable
         onDragStart={(e) => {
@@ -367,6 +370,39 @@ function FileIcon() {
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
       <path d="M14 2v6h6" />
     </svg>
+  )
+}
+
+function ContentsDrag() {
+  const selection = useCanvasStore((s) => s.selection)
+  const preview = useCanvasStore((s) => s.stackPreview)
+  const board = useWorkspaceStore((s) => s.board)
+  const id = selection.size === 1 ? [...selection][0] : null
+  const object = board?.objects.find((item) => item.id === id) ?? null
+  const destination =
+    object && board
+      ? destinationForCanvasItem({
+          boardId: board.id,
+          id: object.id,
+          type: object.type,
+          linkedBoardId: object.linkedBoardId,
+          data: object.data,
+          slideId: preview?.objectId === object.id ? preview.slideId : null
+        })
+      : null
+  if (!destination) return null
+  return (
+    <button
+      type="button"
+      draggable
+      aria-label="Drag to contents"
+      title="Drag this onto the contents list. The original stays where it is."
+      className="flex w-14 cursor-grab flex-col items-center rounded-lg px-1 py-1 text-[10px] text-ink hover:bg-canvas"
+      onDragStart={(event) => startNavDrag(event, destination)}
+      onDragEnd={() => clearNavDrag()}
+    >
+      To contents
+    </button>
   )
 }
 

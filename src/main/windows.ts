@@ -9,7 +9,10 @@ export interface WindowOptions {
 }
 
 /** Creates an app window. Each window navigates, zooms and scrolls independently (§2). */
-export function createWindow(options: WindowOptions = {}): BrowserWindow {
+export function createWindow(
+  options: WindowOptions = {},
+  beforeLoad?: (window: BrowserWindow) => void
+): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -42,6 +45,7 @@ export function createWindow(options: WindowOptions = {}): BrowserWindow {
     if (strip(url) !== strip(window.webContents.getURL())) event.preventDefault()
   })
 
+  beforeLoad?.(window)
   const hash = options.pdfObjectId
     ? `pdf=${encodeURIComponent(options.pdfObjectId)}`
     : options.boardId
