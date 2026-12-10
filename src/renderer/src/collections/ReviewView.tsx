@@ -3,6 +3,7 @@ import { assetUrl } from '@shared/assets'
 import { cropInset, zoomAt } from '@shared/reader'
 import { CopyMarks } from '../canvas/CopyMarks'
 import { VersionCommentLinks } from '../canvas/AnnotationToolbar'
+import { RevisionLine } from '../canvas/RevisionLine'
 import { OwnerMarks } from '../canvas/OwnerMarks'
 import { reportError, useProjectStore } from '../store/projectStore'
 import { useCanvasStore } from '../store/canvasStore'
@@ -37,6 +38,7 @@ export function ReviewView() {
   const [leftCamera, setLeftCamera] = useState<Camera>({ zoom: 1, x: 0, y: 0 })
   const [rightCamera, setRightCamera] = useState<Camera>({ zoom: 1, x: 0, y: 0 })
   const [comments, setComments] = useState<{ id: string; body: string }[] | null>(null)
+  const focusVersion = useWorkspaceStore((s) => s.reviewFocusVersionId)
 
   useEffect(() => {
     if (!pageId) return
@@ -44,7 +46,9 @@ export function ReviewView() {
     void window.api.invoke('collections:versions', pageId).then((rows) => {
       if (cancel) return
       setVersions(rows)
-      setLeft((current) => current ?? rows[0]?.id ?? null)
+      const preferred =
+        focusVersion && rows.some((row) => row.id === focusVersion) ? focusVersion : null
+      setLeft((current) => preferred ?? current ?? rows[0]?.id ?? null)
       setRight((current) => current ?? rows[1]?.id ?? rows[0]?.id ?? null)
     })
     if (collectionId) {
@@ -56,7 +60,7 @@ export function ReviewView() {
     return () => {
       cancel = true
     }
-  }, [pageId, collectionId])
+  }, [pageId, collectionId, focusVersion])
 
   const zoom = (side: 'left' | 'right', factor: number) => {
     const apply = (camera: Camera) => zoomAt(camera, factor, 0, 0, 0, 0)
@@ -236,28 +240,20 @@ function Pane({
               .map((item) => ({
                 label: item.name || 'Version',
                 owner: { kind: 'page_version' as const, versionId: item.id },
-                size: item.width && item.height ? { width: item.width, height: item.height } : null
+                size: item.width && item.height ? { width: item.width, height: item.height } : null,
+                previewSrc:
+                  projectId && item.sha256 ? assetUrl(projectId, item.sha256, 'original') : null
               }))}
           />
         ) : null}
         {version ? (
-          <input
-            aria-label="Revision notes"
-            className="w-28 bg-white/10 px-1"
-            placeholder="Revision notes"
-            onBlur={(event) => {
-              void window.api
-                .invoke('ann:readLineage', 'page_version', version.id)
-                .then((line) =>
-                  window.api.invoke(
-                    'ann:lineage',
-                    'page_version',
-                    version.id,
-                    line.parentId,
-                    event.target.value
-                  )
-                )
-            }}
+          <RevisionLine
+            kind="page_version"
+            id={version.id}
+            siblings={versions.map((item) => ({
+              id: item.id,
+              label: item.name || item.fileName || 'Version'
+            }))}
           />
         ) : null}
       </div>

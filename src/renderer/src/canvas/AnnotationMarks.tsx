@@ -10,6 +10,7 @@ import {
   markIntersectsCrop,
   nudge,
   sourceToCard,
+  withRotation,
   type AnnotationRecord,
   type SourceCrop
 } from '@shared/annotations'
@@ -52,6 +53,19 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
       cancel = true
     }
   }, [show, editing, epoch, object.id])
+
+  useEffect(() => {
+    if (marks.length === 0) return
+    const started = performance.now()
+    const count = marks.length
+    const frame = requestAnimationFrame(() => {
+      const hook = (
+        window as Window & { __cw?: { annotationPaint?: { count: number; ms: number } } }
+      ).__cw
+      if (hook) hook.annotationPaint = { count, ms: performance.now() - started }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [marks])
 
   useEffect(() => {
     if (!editing) return
@@ -242,6 +256,50 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
     })
   }
 
+  const rotateMark = (event: Konva.KonvaEventObject<MouseEvent>, mark: AnnotationRecord) => {
+    if (!editing || !isRect(mark.geometry)) return
+    stop(event)
+    const stage = event.target.getStage()
+    const parent = event.target.getParent()
+    const origin = place(mark.geometry.x, mark.geometry.y)
+    const start = parent?.getRelativePointerPosition()
+    if (!stage || !parent || !origin || !start) return
+    const startAngle = Math.atan2(start.y - origin.y, start.x - origin.x)
+    const startRotation = mark.geometry.rotation
+    const drag = (pointer: Konva.KonvaEventObject<MouseEvent>) => {
+      pointer.cancelBubble = true
+      const at = parent.getRelativePointerPosition()
+      if (!at || !isRect(mark.geometry)) return
+      const angle = Math.atan2(at.y - origin.y, at.x - origin.x)
+      const geometry = withRotation(
+        mark.geometry,
+        startRotation + ((angle - startAngle) * 180) / Math.PI
+      )
+      setMarks((rows) => rows.map((item) => (item.id === mark.id ? { ...item, geometry } : item)))
+    }
+    stage.on('mousemove.ann', drag)
+    stage.on('mouseup.ann', () => {
+      stage.off('mousemove.ann')
+      stage.off('mouseup.ann')
+      setMarks((rows) => {
+        const current = rows.find((item) => item.id === mark.id)
+        if (current) {
+          void window.api
+            .invoke('ann:transform', [
+              { id: current.id, revision: current.revision, geometry: current.geometry }
+            ])
+            .then((result) => {
+              useCanvasStore.setState((state) => ({
+                annotationEpoch: state.annotationEpoch + 1,
+                annotationUndo: result.undos.at(-1) ?? null
+              }))
+            })
+        }
+        return rows
+      })
+    })
+  }
+
   const visible = (mark: AnnotationRecord) =>
     !hidden.has(mark.layerId) &&
     (viewCrop == null || markIntersectsCrop(mark.geometry, image, viewCrop))
@@ -256,6 +314,7 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
           selected={selectedIds.includes(mark.id)}
           onSelect={(event) => selectMark(event, mark)}
           onResize={(event) => resizeMark(event, mark)}
+          onRotate={(event) => rotateMark(event, mark)}
         />
       ))}
       {preview ? (
@@ -301,13 +360,15 @@ function MarkShape({
   place,
   selected,
   onSelect,
-  onResize
+  onResize,
+  onRotate
 }: {
   mark: AnnotationRecord
   place: (u: number, v: number) => { x: number; y: number } | null
   selected: boolean
   onSelect: (event: Konva.KonvaEventObject<MouseEvent>) => void
   onResize?: (event: Konva.KonvaEventObject<MouseEvent>) => void
+  onRotate?: (event: Konva.KonvaEventObject<MouseEvent>) => void
 }) {
   const stroke = selected ? '#ffffff' : mark.style.stroke
   const width = mark.style.width * 400
@@ -363,17 +424,32 @@ function MarkShape({
     width: Math.abs(far.x - origin.x),
     height: Math.abs(far.y - origin.y)
   }
+  const rad = (isRect(mark.geometry) ? mark.geometry.rotation : 0) * (Math.PI / 180)
   const handle =
     selected && onResize ? (
       <Circle
         x={box.x + box.width}
         y={box.y + box.height}
-        radius={6}
+        radius={7}
         fill="#ffffff"
         stroke="#111111"
         onMouseDown={(event) => {
           event.cancelBubble = true
           onResize(event)
+        }}
+      />
+    ) : null
+  const rotateHandle =
+    selected && onRotate ? (
+      <Circle
+        x={box.x + (box.width / 2) * Math.cos(rad) - -18 * Math.sin(rad)}
+        y={box.y + (box.width / 2) * Math.sin(rad) + -18 * Math.cos(rad)}
+        radius={7}
+        fill="#e0a106"
+        stroke="#111111"
+        onMouseDown={(event) => {
+          event.cancelBubble = true
+          onRotate(event)
         }}
       />
     ) : null
@@ -392,6 +468,7 @@ function MarkShape({
           onMouseDown={onSelect}
         />
         {handle}
+        {rotateHandle}
       </>
     )
   }
@@ -407,6 +484,7 @@ function MarkShape({
           onMouseDown={onSelect}
         />
         {handle}
+        {rotateHandle}
       </>
     )
   }
@@ -433,6 +511,7 @@ function MarkShape({
         />
       ) : null}
       {handle}
+      {rotateHandle}
     </>
   )
 }

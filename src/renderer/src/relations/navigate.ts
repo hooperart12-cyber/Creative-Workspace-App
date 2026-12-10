@@ -68,21 +68,50 @@ async function openPrepared(prepared: PreparedTarget): Promise<void> {
   }
   if (destination.kind === 'anchor') return
   if (destination.kind === 'annotation') {
-    if (destination.ownerKind !== 'appearance') {
+    let place: Awaited<ReturnType<typeof window.api.invoke>>
+    try {
+      place = await window.api.invoke('ann:locate', destination.annotationId)
+    } catch {
       showNotice('That mark is unavailable.')
       return
     }
-    const object = await window.api.invoke('objects:read', destination.ownerId)
-    if (!object) {
+    if (place.kind === 'slide' && place.boardId && place.objectId && place.slideId) {
+      const workspace = useWorkspaceStore.getState()
+      if (workspace.board?.id !== place.boardId) await workspace.openBoard(place.boardId)
+      useWorkspaceStore.getState().showCanvas()
+      useCanvasStore.setState({
+        showAnnotations: true,
+        annotationSelectedId: place.annotationId,
+        annotationSelectedIds: [place.annotationId]
+      })
+      useCanvasStore.getState().setStackViewer({
+        objectId: place.objectId,
+        mode: 'focus',
+        slideId: place.slideId
+      })
+      return
+    }
+    if (place.kind === 'page_version' && place.collectionId && place.pageId && place.versionId) {
+      useWorkspaceStore.getState().openReview(place.collectionId, place.pageId, place.versionId)
+      useCanvasStore.setState({
+        showAnnotations: true,
+        annotationSelectedId: place.annotationId,
+        annotationSelectedIds: [place.annotationId]
+      })
+      return
+    }
+    if (!place.objectId || !place.boardId) {
       showNotice('That mark is unavailable.')
       return
     }
     const workspace = useWorkspaceStore.getState()
-    if (workspace.board?.id !== object.boardId) await workspace.openBoard(object.boardId)
+    if (workspace.board?.id !== place.boardId) await workspace.openBoard(place.boardId)
+    useWorkspaceStore.getState().showCanvas()
     useCanvasStore.setState({
       showAnnotations: true,
-      annotationSelectedId: destination.annotationId,
-      annotateObjectId: object.id
+      annotationSelectedId: place.annotationId,
+      annotationSelectedIds: [place.annotationId],
+      annotateObjectId: place.objectId
     })
     return
   }

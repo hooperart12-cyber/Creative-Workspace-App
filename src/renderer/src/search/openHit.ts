@@ -1,5 +1,6 @@
 import type { BoardAppearance, SearchHit } from '@shared/types'
 import { fitViewport } from '../canvas/geometry'
+import { navigateTo } from '../relations/navigate'
 import { useCanvasStore } from '../store/canvasStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 
@@ -64,18 +65,13 @@ export async function openSearchHit(hit: SearchHit, query: string): Promise<void
     useCanvasStore.getState().setStackPreview({ objectId: hit.objectId, slideId: hit.slideId })
     return
   }
-  if (hit.kind === 'annotation' && hit.objectId && hit.boardId) {
-    await openAppearance({
-      objectId: hit.objectId,
-      boardId: hit.boardId,
-      boardTitle: hit.title,
-      path: hit.location,
-      x: 0,
-      y: 0
-    })
-    useCanvasStore.setState({
-      showAnnotations: true,
-      annotationSelectedId: hit.sourceId
+  if (hit.kind === 'annotation') {
+    await navigateTo({
+      kind: 'annotation',
+      annotationId: hit.sourceId,
+      ownerKind: hit.objectId ? 'appearance' : 'slide',
+      ownerId: hit.objectId ?? hit.sourceId,
+      title: hit.title
     })
     return
   }

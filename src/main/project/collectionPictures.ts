@@ -3,7 +3,7 @@
  * Original asset files are read and never rewritten.
  */
 import { randomUUID } from 'node:crypto'
-import { stat, writeFile, rename, rm, mkdir } from 'node:fs/promises'
+import { readFile, stat, writeFile, rename, rm, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { eq } from 'drizzle-orm'
@@ -16,7 +16,8 @@ import {
   type ExportSpread,
   type ExportWarning
 } from '@shared/collectionExport'
-import { assets } from '../db/schema'
+import { assets, collectionPages } from '../db/schema'
+import { flattenAnnotatedPng } from './annotationFlatten'
 import type { Project } from './project'
 
 export async function writeCollectionExport(input: {
@@ -26,6 +27,7 @@ export async function writeCollectionExport(input: {
   format: ExportFormat
   spread: ExportSpread
   omitUnavailable: boolean
+  annotations?: 'hide' | 'show'
 }): Promise<{ files: string[]; warnings: ExportWarning[] }> {
   const opened = input.project.collections.reader(input.collectionId)
   const plan = planCollectionExport(opened.pages, {
@@ -38,7 +40,7 @@ export async function writeCollectionExport(input: {
   const pages = new Map(opened.pages.map((page) => [page.id, page]))
   const rendered: Buffer[] = []
   for (const slot of plan.slots) {
-    const made = await renderSlot(input.project, opened, pages, slot)
+    const made = await renderSlot(input.project, opened, pages, slot, input.annotations ?? 'hide')
     rendered.push(made.png)
     warnings.push(...made.warnings)
   }
@@ -83,14 +85,15 @@ async function renderSlot(
   project: Project,
   opened: ReturnType<Project['collections']['reader']>,
   pages: Map<string, ReturnType<Project['collections']['reader']>['pages'][number]>,
-  slot: ExportSlot
+  slot: ExportSlot,
+  annotations: 'hide' | 'show'
 ): Promise<{ png: Buffer; warnings: ExportWarning[] }> {
   const warnings: ExportWarning[] = []
   const images: { id: string; png: Buffer }[] = []
   for (const pageId of slot.pageIds) {
     const page = pages.get(pageId)
     if (!page) continue
-    const read = await readPageImage(project, page)
+    const read = await readPageImage(project, page, annotations)
     images.push({ id: page.id, png: read.png })
     if (read.warning) warnings.push({ pageId, message: read.warning })
   }
@@ -111,11 +114,12 @@ async function renderSlot(
 
 async function readPageImage(
   project: Project,
-  page: ReturnType<Project['collections']['reader']>['pages'][number]
+  page: ReturnType<Project['collections']['reader']>['pages'][number],
+  annotations: 'hide' | 'show'
 ): Promise<{ png: Buffer; warning: string | null }> {
   if (!page.sha256 || page.artwork !== 'ready') return { png: await placeholder(), warning: null }
   const file = project.db
-    .select({ ext: assets.ext })
+    .select({ ext: assets.ext, width: assets.width, height: assets.height, id: assets.id })
     .from(assets)
     .where(eq(assets.sha256, page.sha256))
     .get()
@@ -130,14 +134,31 @@ async function readPageImage(
       !!meta.height &&
       crop.x + crop.w <= meta.width &&
       crop.y + crop.h <= meta.height
+    const warning =
+      crop && !fits ? 'The crop does not fit this image, so the full image was used.' : null
+    if (annotations === 'show' && file.width && file.height) {
+      const pageRow = project.db
+        .select({ displayedVersionId: collectionPages.displayedVersionId })
+        .from(collectionPages)
+        .where(eq(collectionPages.id, page.id))
+        .get()
+      const versionId = pageRow?.displayedVersionId
+      const marks = versionId
+        ? project.annotations.state({ kind: 'page_version', versionId }).marks
+        : []
+      const png = await flattenAnnotatedPng({
+        source: await readFile(path),
+        marks,
+        crop: fits && crop ? crop : null,
+        width: file.width,
+        height: file.height
+      })
+      return { png, warning }
+    }
     let image = sharp(path)
     if (fits && crop)
       image = image.extract({ left: crop.x, top: crop.y, width: crop.w, height: crop.h })
-    return {
-      png: await image.png().toBuffer(),
-      warning:
-        crop && !fits ? 'The crop does not fit this image, so the full image was used.' : null
-    }
+    return { png: await image.png().toBuffer(), warning }
   } catch {
     return { png: await placeholder(), warning: 'Displayed artwork could not be read.' }
   }

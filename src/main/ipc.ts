@@ -206,6 +206,7 @@ const SAVE_CHANNELS = new Set<string>([
   'ann:renameLayer',
   'ann:reorderLayers',
   'ann:trashLayer',
+  'ann:restoreLayer',
   'ann:flatten',
   'nav:createAnchor',
   'nav:updateAnchor',
@@ -1006,6 +1007,14 @@ export function registerIpcHandlers(registry: ProjectRegistry, recent: RecentPro
     project.annotations.trashLayer(id, revision, mode)
     broadcastContent(project)
   })
+  handle('ann:restoreLayer', (event, id) => {
+    const project = requireProject(event)
+    project.annotations.restoreLayer(id)
+    broadcastContent(project)
+  })
+  handle('ann:locate', (event, annotationId) =>
+    requireProject(event).annotations.locate(annotationId)
+  )
   handle('ann:threads', (event, owner) => requireProject(event).annotations.eligibleThreads(owner))
   handle('ann:messages', (event, kind, threadId) =>
     requireProject(event).annotations.messages(kind, threadId)
@@ -1948,14 +1957,15 @@ export function registerIpcHandlers(registry: ProjectRegistry, recent: RecentPro
   })
   handle(
     'collections:exportSequence',
-    (event, collectionId, destination, format, spread, omitUnavailable) =>
+    (event, collectionId, destination, format, spread, omitUnavailable, annotations) =>
       writeCollectionExport({
         project: requireProject(event),
         collectionId,
         destination,
         format,
         spread,
-        omitUnavailable
+        omitUnavailable,
+        annotations: annotations === 'show' ? 'show' : 'hide'
       })
   )
   handle(

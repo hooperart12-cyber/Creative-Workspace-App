@@ -356,6 +356,55 @@ describe('collection export', () => {
       project.annotations.state({ kind: 'page_version', versionId: version.id }).marks[0]?.text
     ).toBe('Margin note')
   })
+
+  it('flattens marks onto a sequence only when asked and leaves the asset bytes', async () => {
+    const created = project.collections.create({ title: 'Marked export', placeholderCount: 1 })
+    const png = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: 'white' }
+    })
+      .png()
+      .toBuffer()
+    const source = join(dir, 'plain.png')
+    writeFileSync(source, png)
+    const asset = await project.assets.importFile(source)
+    const version = project.collections.addVersion(created.pageIds[0]!, {
+      assetId: asset.id,
+      name: 'Plain'
+    })
+    project.collections.setDisplayed(created.pageIds[0]!, version.id, 0)
+    project.annotations.create({
+      owner: { kind: 'page_version', versionId: version.id },
+      type: 'rectangle',
+      geometry: { x: 0, y: 0, w: 1, h: 1, rotation: 0 },
+      style: { stroke: '#ff0000', fill: '#ff0000', opacity: 1, width: 0.02, fontSize: 0.08 }
+    })
+    const stored = project.assets.originalPath(asset.sha256, asset.ext)
+    const before = createHash('sha256').update(readFileSync(stored)).digest('hex')
+    const clean = await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: join(dir, 'clean-seq'),
+      format: 'png',
+      spread: 'page',
+      omitUnavailable: false
+    })
+    const marked = await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: join(dir, 'marked-seq'),
+      format: 'png',
+      spread: 'page',
+      omitUnavailable: false,
+      annotations: 'show'
+    })
+    const cleanPng = clean.files.find((item) => item.endsWith('.png'))!
+    const markedPng = marked.files.find((item) => item.endsWith('.png'))!
+    const cleanPixel = await sharp(cleanPng).raw().toBuffer()
+    const markedPixel = await sharp(markedPng).raw().toBuffer()
+    expect(cleanPixel[1]).toBeGreaterThan(250)
+    expect(markedPixel[1]).toBeLessThan(200)
+    expect(createHash('sha256').update(readFileSync(stored)).digest('hex')).toBe(before)
+  })
 })
 
 function zipWithNames(names: string[]): Buffer {

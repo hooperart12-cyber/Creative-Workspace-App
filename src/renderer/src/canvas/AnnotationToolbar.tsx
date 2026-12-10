@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { cropOf } from '@shared/crop'
 import {
+  markIntersectsCrop,
   ownerKey,
   type AnnotationOwner,
   type AnnotationRecord,
@@ -161,7 +163,12 @@ export function AnnotationToolbar() {
         </button>
       </div>
       {mark ? <StyleFields mark={mark} /> : null}
-      <LayerList owner={owner} layers={state?.layers ?? []} hidden={hidden} />
+      <LayerList
+        owner={owner}
+        layers={state?.layers ?? []}
+        deleted={state?.deletedLayers ?? []}
+        hidden={hidden}
+      />
       <button type="button" aria-expanded={navOpen} onClick={() => setNavOpen((open) => !open)}>
         Marks ({state?.marks.length ?? 0})
       </button>
@@ -182,10 +189,24 @@ export function AnnotationToolbar() {
                 <button
                   type="button"
                   onClick={() => {
+                    const image = object.asset
+                    const stored = image ? cropOf(object.data) : null
+                    const outside =
+                      !!image?.width &&
+                      !!image.height &&
+                      !!stored &&
+                      !markIntersectsCrop(
+                        item.geometry,
+                        { width: image.width, height: image.height },
+                        { x: stored.x, y: stored.y, w: stored.width, h: stored.height }
+                      )
                     useCanvasStore.setState({
                       annotationSelectedId: item.id,
                       annotationSelectedIds: [item.id],
-                      showAnnotations: true
+                      showAnnotations: true,
+                      annotationUncropped: outside
+                        ? true
+                        : useCanvasStore.getState().annotationUncropped
                     })
                   }}
                 >
@@ -324,12 +345,22 @@ function StyleFields({ mark }: { mark: AnnotationRecord }) {
 function LayerList({
   owner,
   layers,
+  deleted,
   hidden
 }: {
-  owner: { kind: 'appearance'; objectId: string }
+  owner: AnnotationOwner
   layers: AnnotationState['layers']
+  deleted: AnnotationState['deletedLayers']
   hidden: Set<string>
 }) {
+  const move = (index: number, delta: number) => {
+    const next = layers.map((layer) => layer.id)
+    const swap = index + delta
+    if (swap < 0 || swap >= next.length) return
+    const [id] = next.splice(index, 1)
+    next.splice(swap, 0, id!)
+    void window.api.invoke('ann:reorderLayers', owner, next).then(() => bump())
+  }
   return (
     <div>
       <div className="flex gap-1">
@@ -346,7 +377,7 @@ function LayerList({
         />
       </div>
       <ul>
-        {layers.map((layer) => (
+        {layers.map((layer, index) => (
           <li key={layer.id} className="flex items-center gap-1">
             <input
               type="checkbox"
@@ -369,14 +400,57 @@ function LayerList({
                   .then(() => bump())
               }}
             />
+            <button
+              type="button"
+              aria-label={`Move ${layer.name} up`}
+              onClick={() => move(index, -1)}
+            >
+              Up
+            </button>
+            <button
+              type="button"
+              aria-label={`Move ${layer.name} down`}
+              onClick={() => move(index, 1)}
+            >
+              Down
+            </button>
+            <button
+              type="button"
+              aria-label={`Delete ${layer.name}`}
+              onClick={() =>
+                void window.api
+                  .invoke('ann:trashLayer', layer.id, layer.revision, 'trash')
+                  .then(() => bump())
+              }
+            >
+              Delete
+            </button>
           </li>
         ))}
       </ul>
+      {deleted.length > 0 ? (
+        <ul>
+          {deleted.map((layer) => (
+            <li key={layer.id}>
+              <button
+                type="button"
+                aria-label={`Restore ${layer.name}`}
+                onClick={() =>
+                  void window.api.invoke('ann:restoreLayer', layer.id).then(() => bump())
+                }
+              >
+                Restore {layer.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }
 
 function ThreadPanel({ mark, owner }: { mark: AnnotationRecord; owner: AnnotationOwner }) {
+  const epoch = useCanvasStore((s) => s.annotationEpoch)
   const [threads, setThreads] = useState<
     { id: string; kind: 'm8_comment' | 'm9_page_comment'; body: string }[]
   >([])
@@ -397,7 +471,7 @@ function ThreadPanel({ mark, owner }: { mark: AnnotationRecord; owner: Annotatio
     }
     // The owner object is rebuilt each render. `key` is its stable identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, mark.id, mark.revision])
+  }, [key, mark.id, mark.revision, epoch])
   useEffect(() => {
     if (!link) return
     void window.api.invoke('ann:messages', link.threadKind, link.threadId).then((detail) => {

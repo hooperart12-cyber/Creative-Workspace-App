@@ -21,6 +21,7 @@ import {
   annotations,
   assets,
   boardObjects,
+  collectionPages,
   commentMessages,
   pageCommentMessages,
   pageComments,
@@ -42,13 +43,7 @@ export class AnnotationRepository {
     const layers = this.db
       .select()
       .from(annotationLayers)
-      .where(
-        and(
-          eq(annotationLayers.ownerKind, kind),
-          eq(annotationLayers.ownerId, id),
-          isNull(annotationLayers.deletedAt)
-        )
-      )
+      .where(and(eq(annotationLayers.ownerKind, kind), eq(annotationLayers.ownerId, id)))
       .orderBy(asc(annotationLayers.position))
       .all()
     const marks = this.db
@@ -71,7 +66,8 @@ export class AnnotationRepository {
           .filter((link) => ids.includes(link.annotationId))
       : []
     return {
-      layers: layers.map(layerView),
+      layers: layers.filter((layer) => layer.deletedAt == null).map(layerView),
+      deletedLayers: layers.filter((layer) => layer.deletedAt != null).map(layerView),
       marks: marks.map(markView),
       threads: threads.map((link) => this.threadRecord(link))
     }
@@ -403,6 +399,104 @@ export class AnnotationRepository {
       .set({ deletedAt: new Date(), revision: revision + 1, updatedAt: new Date() })
       .where(eq(annotationLayers.id, id))
       .run()
+  }
+
+  restoreLayer(id: string): void {
+    const layer = this.db.select().from(annotationLayers).where(eq(annotationLayers.id, id)).get()
+    if (!layer) throw new Error('That layer is gone.')
+    this.db
+      .update(annotationLayers)
+      .set({ deletedAt: null, revision: layer.revision + 1, updatedAt: new Date() })
+      .where(eq(annotationLayers.id, id))
+      .run()
+    const marks = this.db.select().from(annotations).where(eq(annotations.layerId, id)).all()
+    for (const mark of marks) {
+      if (!mark.deletedAt) continue
+      this.db
+        .update(annotations)
+        .set({ deletedAt: null, updatedAt: new Date() })
+        .where(eq(annotations.id, mark.id))
+        .run()
+      this.index(mark.id, mark.text)
+    }
+  }
+
+  /** Where a mark should open. The ids are the stored owner, not a filename match. */
+  locate(annotationId: string): {
+    kind: 'appearance' | 'slide' | 'page_version'
+    annotationId: string
+    boardId: string | null
+    objectId: string | null
+    slideId: string | null
+    collectionId: string | null
+    pageId: string | null
+    versionId: string | null
+  } {
+    const mark = this.db.select().from(annotations).where(eq(annotations.id, annotationId)).get()
+    if (!mark || mark.deletedAt) throw new Error('That mark is gone.')
+    if (mark.ownerKind === 'appearance') {
+      const object = this.db
+        .select({ boardId: boardObjects.boardId })
+        .from(boardObjects)
+        .where(eq(boardObjects.id, mark.ownerId))
+        .get()
+      return {
+        kind: 'appearance',
+        annotationId,
+        boardId: object?.boardId ?? null,
+        objectId: mark.ownerId,
+        slideId: null,
+        collectionId: null,
+        pageId: null,
+        versionId: null
+      }
+    }
+    if (mark.ownerKind === 'slide') {
+      const slide = this.db
+        .select({ stackId: stackSlides.stackId })
+        .from(stackSlides)
+        .where(eq(stackSlides.id, mark.ownerId))
+        .get()
+      const object = slide
+        ? this.db
+            .select({ boardId: boardObjects.boardId })
+            .from(boardObjects)
+            .where(eq(boardObjects.id, slide.stackId))
+            .get()
+        : undefined
+      return {
+        kind: 'slide',
+        annotationId,
+        boardId: object?.boardId ?? null,
+        objectId: slide?.stackId ?? null,
+        slideId: mark.ownerId,
+        collectionId: null,
+        pageId: null,
+        versionId: null
+      }
+    }
+    const version = this.db
+      .select({ pageId: pageVersions.pageId })
+      .from(pageVersions)
+      .where(eq(pageVersions.id, mark.ownerId))
+      .get()
+    const page = version
+      ? this.db
+          .select({ collectionId: collectionPages.collectionId })
+          .from(collectionPages)
+          .where(eq(collectionPages.id, version.pageId))
+          .get()
+      : undefined
+    return {
+      kind: 'page_version',
+      annotationId,
+      boardId: null,
+      objectId: null,
+      slideId: null,
+      collectionId: page?.collectionId ?? null,
+      pageId: version?.pageId ?? null,
+      versionId: mark.ownerId
+    }
   }
 
   eligibleThreads(

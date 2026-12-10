@@ -22,6 +22,7 @@ export function ExportDialog({
   const [omitUnavailable, setOmitUnavailable] = useState(false)
   const [includeComments, setIncludeComments] = useState(false)
   const [includeAnnotations, setIncludeAnnotations] = useState(false)
+  const [flattenMarks, setFlattenMarks] = useState(false)
   const [busy, setBusy] = useState(false)
   const plan = planCollectionExport(pages, {
     format: format === 'package' ? 'png' : format,
@@ -55,7 +56,8 @@ export function ExportDialog({
           destination,
           format,
           spread,
-          omitUnavailable
+          omitUnavailable,
+          flattenMarks ? 'show' : 'hide'
         )
         showNotice(summary(result.files.length, result.warnings.length))
       } else {
@@ -67,7 +69,8 @@ export function ExportDialog({
           destination,
           format,
           spread,
-          omitUnavailable
+          omitUnavailable,
+          flattenMarks ? 'show' : 'hide'
         )
         showNotice(summary(result.files.length, result.warnings.length))
       }
@@ -143,6 +146,14 @@ export function ExportDialog({
                 onChange={(event) => setOmitUnavailable(event.target.checked)}
               />
               Omit pages without artwork
+            </label>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={flattenMarks}
+                onChange={(event) => setFlattenMarks(event.target.checked)}
+              />
+              Flatten marks
             </label>
           </div>
         )}

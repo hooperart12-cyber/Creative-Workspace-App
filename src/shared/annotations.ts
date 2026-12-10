@@ -83,6 +83,7 @@ export interface ThreadLinkRecord {
 
 export interface AnnotationState {
   layers: AnnotationLayerRecord[]
+  deletedLayers: AnnotationLayerRecord[]
   marks: AnnotationRecord[]
   threads: ThreadLinkRecord[]
 }

@@ -6,6 +6,7 @@ import { stackSettings } from '@shared/stacks'
 import type { CanvasObject, StackSlide } from '@shared/types'
 import { CopyMarks } from '../canvas/CopyMarks'
 import { VersionCommentLinks } from '../canvas/AnnotationToolbar'
+import { RevisionLine } from '../canvas/RevisionLine'
 import { OwnerMarks } from '../canvas/OwnerMarks'
 import { useCanvasStore } from '../store/canvasStore'
 import { useProjectStore } from '../store/projectStore'
@@ -448,28 +449,25 @@ function StackViewerBody({
                     size:
                       item.asset?.width && item.asset.height
                         ? { width: item.asset.width, height: item.asset.height }
-                        : null
+                        : null,
+                    previewSrc: item.asset?.sha256
+                      ? assetUrl(
+                          useProjectStore.getState().project?.id ?? '',
+                          item.asset.sha256,
+                          'original'
+                        )
+                      : null
                   }))}
               />
             ) : null}
             {slide ? (
-              <input
-                aria-label="Revision notes"
-                className="w-28 bg-white/10 px-1 text-xs"
-                placeholder="Revision notes"
-                onBlur={(event) => {
-                  void window.api
-                    .invoke('ann:readLineage', 'slide', slide.id)
-                    .then((line) =>
-                      window.api.invoke(
-                        'ann:lineage',
-                        'slide',
-                        slide.id,
-                        line.parentId,
-                        event.target.value
-                      )
-                    )
-                }}
+              <RevisionLine
+                kind="slide"
+                id={slide.id}
+                siblings={slides.map((item) => ({
+                  id: item.id,
+                  label: item.asset?.originalName ?? 'Slide'
+                }))}
               />
             ) : null}
             {slide ? <VersionCommentLinks owner={{ kind: 'slide', slideId: slide.id }} /> : null}

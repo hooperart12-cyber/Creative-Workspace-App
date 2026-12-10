@@ -390,6 +390,20 @@ export interface IpcRequests {
     args: [id: string, revision: number, mode: 'move' | 'trash']
     result: void
   }
+  'ann:restoreLayer': { args: [id: string]; result: void }
+  'ann:locate': {
+    args: [annotationId: string]
+    result: {
+      kind: 'appearance' | 'slide' | 'page_version'
+      annotationId: string
+      boardId: string | null
+      objectId: string | null
+      slideId: string | null
+      collectionId: string | null
+      pageId: string | null
+      versionId: string | null
+    }
+  }
   'ann:threads': {
     args: [owner: unknown]
     result: { id: string; kind: 'm8_comment' | 'm9_page_comment'; body: string }[]
@@ -922,7 +936,8 @@ export interface IpcRequests {
       destination: string,
       format: ExportFormat,
       spread: ExportSpread,
-      omitUnavailable: boolean
+      omitUnavailable: boolean,
+      annotations?: 'hide' | 'show'
     ]
     result: { files: string[]; warnings: ExportWarning[] }
   }
@@ -1121,6 +1136,8 @@ export const IPC_CHANNELS = [
   'ann:renameLayer',
   'ann:reorderLayers',
   'ann:trashLayer',
+  'ann:restoreLayer',
+  'ann:locate',
   'ann:threads',
   'ann:messages',
   'ann:flatten',
