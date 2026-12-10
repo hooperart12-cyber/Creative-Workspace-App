@@ -149,9 +149,20 @@ test('drag boards and folders in the sidebar to reorganise them', async () => {
     await t.page.getByRole('textbox', { name: 'Folder name' }).fill(name)
     await t.page.keyboard.press('Enter')
   }
-  await tree
-    .getByRole('treeitem', { name: 'Poses' })
-    .dragTo(tree.getByRole('treeitem', { name: 'Refs' }))
+  const poses = tree.getByRole('treeitem', { name: 'Poses' })
+  const refs = tree.getByRole('treeitem', { name: 'Refs' })
+  await poses.scrollIntoViewIfNeeded()
+  await refs.scrollIntoViewIfNeeded()
+  const from = await poses.boundingBox()
+  const to = await refs.boundingBox()
+  if (!from || !to) throw new Error('The folder rows are not on screen.')
+  // A short drag between adjacent rows does not start on the macOS runner unless the
+  // pointer moves a few pixels before it heads for the target.
+  await t.page.mouse.move(from.x + 36, from.y + from.height / 2)
+  await t.page.mouse.down()
+  await t.page.mouse.move(from.x + 36, from.y + from.height / 2 + 12, { steps: 4 })
+  await t.page.mouse.move(to.x + 36, to.y + Math.min(12, to.height / 2), { steps: 16 })
+  await t.page.mouse.up()
   await expect
     .poll(() =>
       t.page.evaluate(async () => {

@@ -29,7 +29,7 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 | D21 | Tested | A recovery point restores the same annotation id and text. Review already labels a missing version. |
 | D22 | Tested | Playwright opens a second window, saves a newer edit, and the stale update is rejected. Each window still keeps its own layer visibility. |
 | D23 | Tested | Playwright navigates to a slide mark and opens the stack viewer, then to a page-version mark and opens Artwork Review on that version. Search and tag isolation stay unit-tested. |
-| D24 | Tested | Playwright creates 1,000 marks, turns Show annotations on, and waits until the card reports a paint of at least 1,000 marks in under 5 seconds. The repository insert test still budgets 20 seconds inside a 30 second timeout. The navigator mounts 40 rows. |
+| D24 | Tested | Playwright creates 1,000 marks, turns Show annotations on, and waits until the card reports a paint of at least 1,000 marks in under 5 seconds. The repository insert on Windows CI took about 26 seconds, so that ceiling is 45 seconds inside a 60 second timeout. The navigator mounts 40 rows. |
 
 ## Acceptance
 
@@ -62,7 +62,7 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 | A56, A57 | Tested | Playwright rejects a stale write from the second window and keeps the newer text. |
 | A58–A61 | Partial | Backups include the annotation rows through the existing project snapshot. The restore test checks one mark. |
 | A62 | Tested | Local typecheck, lint, format, 330 unit tests, and 59 Playwright tests passed. The production build is the one Playwright launches. |
-| A63 | Partial | Earlier CI: `96c2f54` passed Windows and cancelled macOS before a runner was acquired. `80880b4` passed macOS and failed Windows on the 1,000-mark timeout. `79cca7e` passed Windows and cancelled macOS the same way, so the installer did not run. This commit's run is not recorded here yet. The installer has not been installed. |
+| A63 | Partial | `96c2f54` passed Windows and cancelled macOS before a runner was acquired. `80880b4` passed macOS and failed Windows on the 1,000-mark timeout. `79cca7e` passed Windows and cancelled macOS the same way. `84299ed` acquired both runners: Windows `npm test` failed because the insert took 26 seconds and two project tests hit the 5 second default, and macOS Playwright failed the existing sidebar folder drag. The installer was skipped. It has not been installed. |
 | A64 | Implemented | PR #16 targets `feat/m10-linked-navigation`. PRs #11–#15 were still open and unchanged. |
 | A65 | Not started | TESTING.md 11.1–11.8 and the older hand-checks are not done. |
 
