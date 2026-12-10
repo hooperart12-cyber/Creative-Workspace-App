@@ -270,7 +270,10 @@ describe('master contents, anchors, and pins', () => {
     const journalPath = join(oldMigrations, 'meta', '_journal.json')
     const journal = JSON.parse(readFileSync(journalPath, 'utf8')) as { entries: { tag: string }[] }
     journal.entries = journal.entries.filter(
-      (entry) => entry.tag !== '0009_linked_navigation' && entry.tag !== '0010_artwork_annotations'
+      (entry) =>
+        entry.tag !== '0009_linked_navigation' &&
+        entry.tag !== '0010_artwork_annotations' &&
+        entry.tag !== '0011_annotation_tags'
     )
     writeFileSync(journalPath, JSON.stringify(journal))
     const legacy = Project.create(dir, 'Legacy', oldMigrations)

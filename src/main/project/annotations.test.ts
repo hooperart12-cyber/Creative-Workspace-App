@@ -5,9 +5,19 @@ import { join, resolve } from 'node:path'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ANNOTATION_CONFLICT } from './annotations'
+import { flattenAnnotatedPng } from './annotationFlatten'
+import { createRecoveryPoint } from './backup'
 import { Project } from './project'
-import { aspectWarning, cardPointToSource, parseGeometry, sourceToCard } from '@shared/annotations'
-import { assets, stackSlides } from '../db/schema'
+import { restoreProject } from './restore'
+import {
+  aspectWarning,
+  cardPointToSource,
+  letterboxPoint,
+  nudge,
+  parseGeometry,
+  sourceToCard
+} from '@shared/annotations'
+import { assets, collections, stackSlides } from '../db/schema'
 import { eq } from 'drizzle-orm'
 
 const migrations = resolve('drizzle')
@@ -46,6 +56,22 @@ describe('annotation geometry', () => {
         ]
       })
     ).toBeNull()
+  })
+
+  it('ignores a click on the empty margin of a letterboxed picture', () => {
+    const box = { width: 200, height: 100 }
+    const image = { width: 100, height: 100 }
+    expect(letterboxPoint(10, 50, box, image)).toBeNull()
+    expect(letterboxPoint(100, 50, box, image)).toEqual({ u: 0.5, v: 0.5 })
+  })
+
+  it('moves a rectangle without changing its size', () => {
+    const moved = nudge({ x: 0.1, y: 0.2, w: 0.3, h: 0.4, rotation: 12 }, 0.05, -0.02)
+    expect(moved).toMatchObject({ w: 0.3, h: 0.4, rotation: 12 })
+    if ('x' in moved) {
+      expect(moved.x).toBeCloseTo(0.15)
+      expect(moved.y).toBeCloseTo(0.18)
+    }
   })
 
   it('warns when two versions have different proportions', () => {
@@ -129,5 +155,183 @@ describe('annotation records', () => {
     expect(project.annotations.state({ kind: 'slide', slideId: first!.id }).marks).toHaveLength(1)
     expect(project.annotations.state({ kind: 'slide', slideId: second!.id }).marks).toHaveLength(1)
     expect(added.revision).toBeGreaterThanOrEqual(stack.revision)
+  })
+
+  it('keeps two page versions of the same file separate and does not move the reader', async () => {
+    const png = join(dir, 'page.png')
+    writeFileSync(
+      png,
+      await sharp({ create: { width: 10, height: 8, channels: 3, background: 'white' } })
+        .png()
+        .toBuffer()
+    )
+    const asset = await project.assets.importFile(png)
+    const collection = project.collections.create({ title: 'Chapter', placeholderCount: 1 })
+    const page = project.collections.pages(collection.id)[0]!
+    const first = project.collections.addVersion(page.id, { assetId: asset.id, name: 'Sketch' })
+    const second = project.collections.addVersion(page.id, { assetId: asset.id, name: 'Ink' })
+    const displayed = project.collections.pages(collection.id)[0]?.displayedVersionId
+    project.collections.touchReader(collection.id, {
+      pageId: page.id,
+      layout: 'single',
+      zoom: 1.5,
+      x: 12,
+      y: 8
+    })
+    project.annotations.create({
+      owner: { kind: 'page_version', versionId: first.id },
+      type: 'rectangle',
+      geometry: { x: 0.1, y: 0.1, w: 0.2, h: 0.2, rotation: 0 },
+      text: 'Jaw line'
+    })
+    expect(
+      project.annotations.state({ kind: 'page_version', versionId: second.id }).marks
+    ).toHaveLength(0)
+    project.annotations.setVersionLineage(second.id, first.id, 'Stronger turn')
+    expect(project.collections.pages(collection.id)[0]?.displayedVersionId).toBe(displayed)
+    const saved = project.db.select().from(collections).all()[0]
+    expect(saved?.readerZoom).toBe(1.5)
+    expect(saved?.readerX).toBe(12)
+    const hits = project.search.search('Jaw line')
+    expect(hits.some((hit) => hit.kind === 'annotation')).toBe(true)
+  })
+
+  it('draws a flattened copy and leaves the asset file unchanged', async () => {
+    const png = join(dir, 'flat.png')
+    const bytes = await sharp({
+      create: { width: 20, height: 20, channels: 3, background: 'white' }
+    })
+      .png()
+      .toBuffer()
+    writeFileSync(png, bytes)
+    const before = createHash('sha256').update(readFileSync(png)).digest('hex')
+    const made = await flattenAnnotatedPng({
+      source: bytes,
+      width: 20,
+      height: 20,
+      crop: null,
+      marks: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          owner: { kind: 'appearance', objectId: '00000000-0000-4000-8000-000000000002' },
+          layerId: '00000000-0000-4000-8000-000000000003',
+          type: 'rectangle',
+          geometry: { x: 0, y: 0, w: 1, h: 1, rotation: 0 },
+          style: { stroke: '#ff0000', fill: '#ff0000', opacity: 1, width: 0.02, fontSize: 0.06 },
+          text: '',
+          status: 'open',
+          label: '',
+          revision: 0,
+          updatedAt: 0
+        }
+      ]
+    })
+    const pixel = await sharp(made).ensureAlpha().raw().toBuffer()
+    expect(pixel[1]).toBeLessThan(200)
+    expect(createHash('sha256').update(readFileSync(png)).digest('hex')).toBe(before)
+  })
+
+  it('restores marks from a recovery point by the same id', async () => {
+    const png = join(dir, 'keep.png')
+    writeFileSync(
+      png,
+      await sharp({ create: { width: 4, height: 4, channels: 3, background: 'black' } })
+        .png()
+        .toBuffer()
+    )
+    const asset = await project.assets.importFile(png)
+    const [objectId] = project.objects.createImages({
+      boardId: project.mainBoardId,
+      assetIds: [asset.id],
+      center: { x: 10, y: 10 }
+    })
+    const created = project.annotations.create({
+      owner: { kind: 'appearance', objectId },
+      type: 'text',
+      geometry: { x: 0.1, y: 0.1, w: 0.4, h: 0.2, rotation: 0 },
+      text: 'Keep this note'
+    })
+    const vault = join(dir, 'vault')
+    const manifest = await createRecoveryPoint({
+      sqlite: project.connection,
+      projectPath: project.path,
+      projectId: project.id,
+      projectName: 'Marks',
+      vaultRoot: vault,
+      kind: 'manual'
+    })
+    project.annotations.trash(created.id, created.revision)
+    const restored = await restoreProject({
+      vaultRoot: vault,
+      manifest,
+      parentDir: dir,
+      name: 'Restored marks',
+      migrationsFolder: migrations,
+      vaultFor: () => join(dir, 'vault-2')
+    })
+    const copy = await Project.open(restored.path, migrations)
+    const marks = copy.annotations.state({ kind: 'appearance', objectId: objectId! }).marks
+    expect(marks.map((mark) => mark.id)).toContain(created.id)
+    expect(marks.find((mark) => mark.id === created.id)?.text).toBe('Keep this note')
+    copy.close()
+  })
+
+  it('lists a thousand marks without loading every image', async () => {
+    const png = join(dir, 'many.png')
+    writeFileSync(
+      png,
+      await sharp({ create: { width: 2, height: 2, channels: 3, background: 'blue' } })
+        .png()
+        .toBuffer()
+    )
+    const asset = await project.assets.importFile(png)
+    const [objectId] = project.objects.createImages({
+      boardId: project.mainBoardId,
+      assetIds: [asset.id],
+      center: { x: 4, y: 4 }
+    })
+    const started = Date.now()
+    for (let index = 0; index < 1000; index += 1) {
+      project.annotations.create({
+        owner: { kind: 'appearance', objectId },
+        type: 'rectangle',
+        geometry: { x: 0.1, y: 0.1, w: 0.05, h: 0.05, rotation: 0 },
+        text: `Mark ${index}`
+      })
+    }
+    const listed = project.annotations.state({ kind: 'appearance', objectId })
+    expect(listed.marks).toHaveLength(1000)
+    expect(Date.now() - started).toBeLessThan(20000)
+  })
+
+  it('keeps a mark tag on that mark and off the asset and a second card', async () => {
+    const png = join(dir, 'tagged.png')
+    writeFileSync(
+      png,
+      await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } })
+        .png()
+        .toBuffer()
+    )
+    const asset = await project.assets.importFile(png)
+    const [first, second] = project.objects.createImages({
+      boardId: project.mainBoardId,
+      assetIds: [asset.id, asset.id],
+      center: { x: 10, y: 10 }
+    })
+    const mark = project.annotations.create({
+      owner: { kind: 'appearance', objectId: first! },
+      type: 'text',
+      geometry: { x: 0.1, y: 0.1, w: 0.3, h: 0.2, rotation: 0 },
+      text: 'Tagged note'
+    })
+    const tag = project.tags.createReusable('Gaze')
+    project.tags.assign(tag.id, { type: 'annotation', id: mark.id })
+    expect(
+      project.tags.pillsFor('annotation', mark.id, null, false).map((item) => item.name)
+    ).toEqual(['Gaze'])
+    expect(project.tags.pillsFor('asset', asset.id, null, false)).toEqual([])
+    expect(
+      project.tags.pillsFor('object', second!, asset.id, true).map((item) => item.name)
+    ).not.toContain('Gaze')
   })
 })

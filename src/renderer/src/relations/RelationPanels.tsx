@@ -694,6 +694,8 @@ function BoardShareDialog() {
   const [connections, setConnections] = useState<ExportVisibility>('current')
   const [comments, setComments] = useState<ExportVisibility>('current')
   const [includeComments, setIncludeComments] = useState(false)
+  const [includeAnnotations, setIncludeAnnotations] = useState(false)
+  const [annotations, setAnnotations] = useState<ExportVisibility>('hide')
   if (!open) return null
   const close = () => useCanvasStore.getState().setShareDialog(false)
   return (
@@ -742,13 +744,33 @@ function BoardShareDialog() {
           />
           Include comments and replies
         </label>
+        <label className="mt-2 flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={includeAnnotations}
+            onChange={(event) => setIncludeAnnotations(event.target.checked)}
+          />
+          Include annotations
+        </label>
+        <label className="mt-2 block">
+          Annotations in the picture
+          <select
+            aria-label="Picture annotations"
+            className="mt-1 w-full rounded border border-line bg-canvas px-2 py-1"
+            value={annotations}
+            onChange={(event) => setAnnotations(event.target.value as ExportVisibility)}
+          >
+            <option value="hide">Clean artwork</option>
+            <option value="show">Flatten marks</option>
+          </select>
+        </label>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
             className="rounded border border-line px-2 py-1"
             onClick={() => {
               close()
-              void exportPicture('png', { connections, comments })
+              void exportPicture('png', { connections, comments, annotations })
             }}
           >
             PNG
@@ -758,7 +780,7 @@ function BoardShareDialog() {
             className="rounded border border-line px-2 py-1"
             onClick={() => {
               close()
-              void exportPicture('pdf', { connections, comments })
+              void exportPicture('pdf', { connections, comments, annotations })
             }}
           >
             PDF
@@ -768,7 +790,7 @@ function BoardShareDialog() {
             className="rounded border border-line px-2 py-1"
             onClick={() => {
               close()
-              void exportPackage(includeComments)
+              void exportPackage(includeComments, includeAnnotations)
             }}
           >
             Board package

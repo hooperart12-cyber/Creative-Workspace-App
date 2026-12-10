@@ -134,13 +134,13 @@ RULES:
 
 **In progress (M11, ADR-023)**
 - Branch `feat/m11-artwork-annotations`, from `feat/m10-linked-navigation` `bad51c4`. [PR #16](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/16) targets that branch. Not merged.
-- Migration `0010_artwork_annotations` adds annotation layers, marks, thread links, and optional parent notes on slides and page versions.
-- A canvas image card has Annotate in its menu. The toolbar floats beside that card. Marks are hidden until Annotate or Show annotations. Stack and Review can show the marks for the selected slide or version.
+- Migration `0010_artwork_annotations` adds annotation layers, marks, thread links, and optional parent notes on slides and page versions. `0011_annotation_tags` allows a tag on an annotation id.
+- A canvas image card has Annotate in its menu. The toolbar floats beside that card. Marks are hidden until Annotate or Show annotations. Stack and Review can show the marks for the selected slide or version. Packages include marks only when asked.
 - Status of D01–D24 and A01–A65 is in `docs/M11_IMPLEMENTATION_TRACKER.md`. Rows 11.1–11.8 in TESTING.md are not done. M8, M9, and M10 hand-checks stay open.
 
 **Next steps**
 1. Hand-check TESTING.md M11 rows 11.1–11.8, and leave M10 rows 10.1–10.8, M9 rows 9.1–9.14, and M8 rows 8.14–8.21 unchecked until someone does them.
-2. Finish M11 layers, comment links, copy preview, exports, and packages. Do not start M12.
+2. Finish the open M11 items in the tracker: rotate handle, layer order and delete, copy placement preview, collection sequence flatten, and slide or page-version navigation. Do not start M12.
 3. Leave M6, M7, M8, M9, and M10 unmerged. Do not retarget PR #11, #12, #13, #14, or #15.
 
 **Known issues / open questions**

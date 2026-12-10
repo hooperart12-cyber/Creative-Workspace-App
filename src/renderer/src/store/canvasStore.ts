@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { AnnotationUndo } from '@shared/annotations'
 import type { ExportCapture } from '@shared/boardExport'
 import type { ConnectionData } from '@shared/connections'
 import type { Point, Viewport } from '@shared/types'
@@ -93,6 +94,10 @@ interface CanvasState {
     | 'callout'
   annotationEpoch: number
   annotationSelectedId: string | null
+  annotationSelectedIds: string[]
+  /** Show marks that sit outside the saved crop, without changing that crop. */
+  annotationUncropped: boolean
+  annotationUndo: AnnotationUndo | null
   showProperties: boolean
   showIntegrity: boolean
   integrityIssues: { kind: string; id: string; boardId: string; detail: string }[]
@@ -213,6 +218,9 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   annotationTool: 'rectangle',
   annotationEpoch: 0,
   annotationSelectedId: null,
+  annotationSelectedIds: [],
+  annotationUncropped: false,
+  annotationUndo: null,
   showProperties: false,
   showIntegrity: false,
   integrityIssues: [],

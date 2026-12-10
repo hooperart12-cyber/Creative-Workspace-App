@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { assetUrl } from '@shared/assets'
 import { cropInset, zoomAt } from '@shared/reader'
+import { CopyMarks } from '../canvas/CopyMarks'
+import { VersionCommentLinks } from '../canvas/AnnotationToolbar'
 import { OwnerMarks } from '../canvas/OwnerMarks'
 import { reportError, useProjectStore } from '../store/projectStore'
 import { useCanvasStore } from '../store/canvasStore'
@@ -221,7 +223,47 @@ function Pane({
         >
           Show annotations
         </button>
+        {version ? (
+          <CopyMarks
+            source={{ kind: 'page_version', versionId: version.id }}
+            sourceSize={
+              version.width && version.height
+                ? { width: version.width, height: version.height }
+                : null
+            }
+            targets={versions
+              .filter((item) => item.id !== version.id)
+              .map((item) => ({
+                label: item.name || 'Version',
+                owner: { kind: 'page_version' as const, versionId: item.id },
+                size: item.width && item.height ? { width: item.width, height: item.height } : null
+              }))}
+          />
+        ) : null}
+        {version ? (
+          <input
+            aria-label="Revision notes"
+            className="w-28 bg-white/10 px-1"
+            placeholder="Revision notes"
+            onBlur={(event) => {
+              void window.api
+                .invoke('ann:readLineage', 'page_version', version.id)
+                .then((line) =>
+                  window.api.invoke(
+                    'ann:lineage',
+                    'page_version',
+                    version.id,
+                    line.parentId,
+                    event.target.value
+                  )
+                )
+            }}
+          />
+        ) : null}
       </div>
+      {version ? (
+        <VersionCommentLinks owner={{ kind: 'page_version', versionId: version.id }} />
+      ) : null}
       <div className="flex min-h-0 flex-1 items-center justify-center p-4">
         {version?.sha256 && projectId && !version.missing ? (
           <div

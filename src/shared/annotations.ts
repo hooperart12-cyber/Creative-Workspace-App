@@ -78,6 +78,7 @@ export interface ThreadLinkRecord {
   annotationId: string
   threadKind: 'm8_comment' | 'm9_page_comment'
   threadId: string
+  available: boolean
 }
 
 export interface AnnotationState {
@@ -292,6 +293,60 @@ export function markIntersectsCrop(
     [geometry.x + geometry.w, geometry.y + geometry.h]
   ]
   return corners.some(([u, v]) => pointInCrop(u!, v!, image, crop))
+}
+
+export function nudge(geometry: MarkGeometry, du: number, dv: number): MarkGeometry {
+  if (isPath(geometry)) {
+    return { points: geometry.points.map((point) => ({ u: point.u + du, v: point.v + dv })) }
+  }
+  if (isLine(geometry)) {
+    return {
+      x1: geometry.x1 + du,
+      y1: geometry.y1 + dv,
+      x2: geometry.x2 + du,
+      y2: geometry.y2 + dv
+    }
+  }
+  return { ...geometry, x: geometry.x + du, y: geometry.y + dv }
+}
+
+export function withRotation(geometry: NormRect, rotation: number): NormRect {
+  const next = Math.max(-360, Math.min(360, rotation))
+  return { ...geometry, rotation: next }
+}
+
+/** The image rectangle inside a box that may be a different shape. */
+export function letterbox(
+  box: { width: number; height: number },
+  image: { width: number; height: number }
+): { x: number; y: number; w: number; h: number } {
+  if (box.width <= 0 || box.height <= 0 || image.width <= 0 || image.height <= 0) {
+    return { x: 0, y: 0, w: box.width, h: box.height }
+  }
+  const scale = Math.min(box.width / image.width, box.height / image.height)
+  const w = image.width * scale
+  const h = image.height * scale
+  return { x: (box.width - w) / 2, y: (box.height - h) / 2, w, h }
+}
+
+/** A pointer on a letterboxed view, as fractions of the image. Null on the empty margin. */
+export function letterboxPoint(
+  localX: number,
+  localY: number,
+  box: { width: number; height: number },
+  image: { width: number; height: number }
+): { u: number; v: number } | null {
+  const frame = letterbox(box, image)
+  if (
+    localX < frame.x ||
+    localY < frame.y ||
+    localX > frame.x + frame.w ||
+    localY > frame.y + frame.h
+  ) {
+    return null
+  }
+  if (frame.w <= 0 || frame.h <= 0) return null
+  return { u: (localX - frame.x) / frame.w, v: (localY - frame.y) / frame.h }
 }
 
 export function aspectWarning(

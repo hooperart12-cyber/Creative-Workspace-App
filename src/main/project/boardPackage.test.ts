@@ -270,6 +270,76 @@ describe('board packages', () => {
     source.close()
     dest.close()
   })
+
+  it('copies marks only when the package asks for them, and gives them new ids', async () => {
+    const source = await project('Marked')
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: 'blue' }
+    })
+      .png()
+      .toBuffer()
+    const asset = await source.assets.importBytes('blue.png', png)
+    const [imageId] = source.objects.createImages({
+      boardId: source.mainBoardId,
+      assetIds: [asset.id],
+      center: { x: 20, y: 20 }
+    })
+    source.annotations.create({
+      owner: { kind: 'appearance', objectId: imageId },
+      type: 'ellipse',
+      geometry: { x: 0.2, y: 0.2, w: 0.3, h: 0.3, rotation: 0 },
+      text: 'Gaze'
+    })
+    const plain = join(source.path, 'plain.zip')
+    const marked = join(source.path, 'marked.zip')
+    await exportBoardPackage({
+      project: source,
+      boardId: source.mainBoardId,
+      destination: plain,
+      includeComments: false,
+      includeAnnotations: false
+    })
+    await exportBoardPackage({
+      project: source,
+      boardId: source.mainBoardId,
+      destination: marked,
+      includeComments: false,
+      includeAnnotations: true
+    })
+    const without = await project('Without')
+    const withMarks = await project('With')
+    const plainBoard = await importBoardPackage({
+      project: without,
+      zipPath: plain,
+      parentBoardId: without.mainBoardId
+    })
+    const markedBoard = await importBoardPackage({
+      project: withMarks,
+      zipPath: marked,
+      parentBoardId: withMarks.mainBoardId
+    })
+    const plainImage = without.boards
+      .get(plainBoard.boardId)
+      .objects.find((item) => item.type === 'image')
+    const markedImage = withMarks.boards
+      .get(markedBoard.boardId)
+      .objects.find((item) => item.type === 'image')
+    expect(
+      without.annotations.state({ kind: 'appearance', objectId: plainImage!.id }).marks
+    ).toHaveLength(0)
+    const copied = withMarks.annotations.state({
+      kind: 'appearance',
+      objectId: markedImage!.id
+    }).marks
+    expect(copied).toHaveLength(1)
+    expect(copied[0]?.text).toBe('Gaze')
+    expect(copied[0]?.id).not.toBe(
+      source.annotations.state({ kind: 'appearance', objectId: imageId }).marks[0]?.id
+    )
+    source.close()
+    without.close()
+    withMarks.close()
+  })
 })
 
 async function badArchive(dir: string): Promise<string> {

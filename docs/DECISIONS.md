@@ -676,4 +676,4 @@ MyProject.cwproj/
 **Consequences.**
 
 - M11 is stacked on `feat/m10-linked-navigation`. Pull requests #11–#15 stay open.
-- Migration `0010_artwork_annotations` follows `0009_linked_navigation`. A test journal that stops before M11 must omit `0010_artwork_annotations` as well as every later tag.
+- Migration `0010_artwork_annotations` follows `0009_linked_navigation`. `0011_annotation_tags` lets a tag point at an annotation. A test journal that stops before M11 must omit `0010_artwork_annotations` and `0011_annotation_tags`, and every later tag.

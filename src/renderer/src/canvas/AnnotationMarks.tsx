@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Arrow, Ellipse, Line, Rect, Text } from 'react-konva'
+import { Arrow, Circle, Ellipse, Line, Rect, Text } from 'react-konva'
 import type Konva from 'konva'
 import { cropOf } from '@shared/crop'
 import {
@@ -8,11 +8,13 @@ import {
   isPath,
   isRect,
   markIntersectsCrop,
+  nudge,
   sourceToCard,
   type AnnotationRecord,
   type SourceCrop
 } from '@shared/annotations'
 import type { CanvasObject } from '@shared/types'
+import { hiddenLayers } from './annotationSession'
 import { useCanvasStore } from '../store/canvasStore'
 
 /** Marks drawn on one image card. Hidden unless this window is showing or editing them. */
@@ -21,7 +23,9 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
   const editing = useCanvasStore((s) => s.annotateObjectId) === object.id
   const tool = useCanvasStore((s) => s.annotationTool)
   const epoch = useCanvasStore((s) => s.annotationEpoch)
-  const selectedId = useCanvasStore((s) => s.annotationSelectedId)
+  const selectedIds = useCanvasStore((s) => s.annotationSelectedIds)
+  const uncropped = useCanvasStore((s) => s.annotationUncropped)
+  const capture = useCanvasStore((s) => s.exportCapture)
   const [marks, setMarks] = useState<AnnotationRecord[]>([])
   const draft = useRef<{ u: number; v: number; points: { u: number; v: number }[] } | null>(null)
   const [preview, setPreview] = useState<AnnotationRecord | null>(null)
@@ -49,10 +53,26 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
     }
   }, [show, editing, epoch, object.id])
 
-  if ((!show && !editing) || !image) return null
+  useEffect(() => {
+    if (!editing) return
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !draft.current) return
+      event.stopPropagation()
+      draft.current = null
+      setPreview(null)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [editing])
+
+  const pictured = capture?.annotations === 'show'
+  const showMarks = pictured || (!capture && (show || editing))
+  if (!showMarks || !image) return null
 
   const card = { width: object.width, height: object.height }
-  const place = (u: number, v: number) => sourceToCard(u, v, card, image, crop)
+  const viewCrop = uncropped || pictured ? null : crop
+  const place = (u: number, v: number) => sourceToCard(u, v, card, image, viewCrop)
+  const hidden = new Set(hiddenLayers({ kind: 'appearance', objectId: object.id }))
 
   const stop = (event: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
     event.cancelBubble = true
@@ -63,7 +83,7 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
     stop(event)
     const local = event.target.getRelativePointerPosition()
     if (!local) return
-    const point = cardPointToSource(local.x, local.y, card, image, crop)
+    const point = cardPointToSource(local.x, local.y, card, image, viewCrop)
     if (!point) return
     draft.current = { ...point, points: [point] }
     setPreview(null)
@@ -74,7 +94,7 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
     stop(event)
     const local = event.target.getRelativePointerPosition()
     if (!local) return
-    const point = cardPointToSource(local.x, local.y, card, image, crop)
+    const point = cardPointToSource(local.x, local.y, card, image, viewCrop)
     if (!point) return
     const start = draft.current
     if (tool === 'highlight_freehand') {
@@ -118,12 +138,113 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
     })
     useCanvasStore.setState((state) => ({
       annotationEpoch: state.annotationEpoch + 1,
-      annotationSelectedId: created.id
+      annotationSelectedId: created.id,
+      annotationSelectedIds: [created.id]
     }))
   }
 
+  const selectMark = (event: Konva.KonvaEventObject<MouseEvent>, mark: AnnotationRecord) => {
+    if (!editing || tool !== 'select') return
+    stop(event)
+    const toggle = event.evt.ctrlKey || event.evt.metaKey
+    const current = useCanvasStore.getState().annotationSelectedIds
+    const ids = toggle
+      ? current.includes(mark.id)
+        ? current.filter((id) => id !== mark.id)
+        : [...current, mark.id]
+      : current.includes(mark.id)
+        ? current
+        : [mark.id]
+    useCanvasStore.setState({
+      annotationSelectedIds: ids,
+      annotationSelectedId: ids.at(-1) ?? null
+    })
+    const local = event.target.getRelativePointerPosition()
+    const origin = local ? cardPointToSource(local.x, local.y, card, image, viewCrop) : null
+    const stage = event.target.getStage()
+    const parent = event.target.getParent()
+    if (!origin || !stage || !parent) return
+    const originals = new Map(
+      marks.filter((item) => ids.includes(item.id)).map((item) => [item.id, item.geometry])
+    )
+    const drag = (pointer: Konva.KonvaEventObject<MouseEvent>) => {
+      pointer.cancelBubble = true
+      const at = parent.getRelativePointerPosition()
+      const next = at ? cardPointToSource(at.x, at.y, card, image, viewCrop) : null
+      if (!next) return
+      setMarks((rows) =>
+        rows.map((item) => {
+          const before = originals.get(item.id)
+          return before
+            ? { ...item, geometry: nudge(before, next.u - origin.u, next.v - origin.v) }
+            : item
+        })
+      )
+    }
+    stage.on('mousemove.ann', drag)
+    stage.on('mouseup.ann', () => {
+      stage.off('mousemove.ann')
+      stage.off('mouseup.ann')
+      setMarks((rows) => {
+        const payload = rows
+          .filter((item) => originals.has(item.id))
+          .map((item) => ({ id: item.id, revision: item.revision, geometry: item.geometry }))
+        void window.api.invoke('ann:transform', payload).then((result) => {
+          const undo = result.undos.at(-1) ?? null
+          useCanvasStore.setState((state) => ({
+            annotationEpoch: state.annotationEpoch + 1,
+            annotationUndo: undo
+          }))
+        })
+        return rows
+      })
+    })
+  }
+
+  const resizeMark = (event: Konva.KonvaEventObject<MouseEvent>, mark: AnnotationRecord) => {
+    if (!editing || !isRect(mark.geometry)) return
+    stop(event)
+    const stage = event.target.getStage()
+    const parent = event.target.getParent()
+    if (!stage || !parent) return
+    const drag = (pointer: Konva.KonvaEventObject<MouseEvent>) => {
+      pointer.cancelBubble = true
+      const at = parent.getRelativePointerPosition()
+      const next = at ? cardPointToSource(at.x, at.y, card, image, viewCrop) : null
+      if (!next || !isRect(mark.geometry)) return
+      const geometry = {
+        ...mark.geometry,
+        w: Math.min(1, Math.max(0.01, next.u - mark.geometry.x)),
+        h: Math.min(1, Math.max(0.01, next.v - mark.geometry.y))
+      }
+      setMarks((rows) => rows.map((item) => (item.id === mark.id ? { ...item, geometry } : item)))
+    }
+    stage.on('mousemove.ann', drag)
+    stage.on('mouseup.ann', () => {
+      stage.off('mousemove.ann')
+      stage.off('mouseup.ann')
+      setMarks((rows) => {
+        const current = rows.find((item) => item.id === mark.id)
+        if (current) {
+          void window.api
+            .invoke('ann:transform', [
+              { id: current.id, revision: current.revision, geometry: current.geometry }
+            ])
+            .then((result) => {
+              useCanvasStore.setState((state) => ({
+                annotationEpoch: state.annotationEpoch + 1,
+                annotationUndo: result.undos.at(-1) ?? null
+              }))
+            })
+        }
+        return rows
+      })
+    })
+  }
+
   const visible = (mark: AnnotationRecord) =>
-    crop == null || markIntersectsCrop(mark.geometry, image, crop)
+    !hidden.has(mark.layerId) &&
+    (viewCrop == null || markIntersectsCrop(mark.geometry, image, viewCrop))
 
   return (
     <>
@@ -132,11 +253,9 @@ export function AnnotationMarks({ object }: { object: CanvasObject }) {
           key={mark.id}
           mark={mark}
           place={place}
-          selected={selectedId === mark.id}
-          onSelect={() => {
-            if (!editing) return
-            useCanvasStore.setState({ annotationSelectedId: mark.id })
-          }}
+          selected={selectedIds.includes(mark.id)}
+          onSelect={(event) => selectMark(event, mark)}
+          onResize={(event) => resizeMark(event, mark)}
         />
       ))}
       {preview ? (
@@ -181,12 +300,14 @@ function MarkShape({
   mark,
   place,
   selected,
-  onSelect
+  onSelect,
+  onResize
 }: {
   mark: AnnotationRecord
   place: (u: number, v: number) => { x: number; y: number } | null
   selected: boolean
-  onSelect: () => void
+  onSelect: (event: Konva.KonvaEventObject<MouseEvent>) => void
+  onResize?: (event: Konva.KonvaEventObject<MouseEvent>) => void
 }) {
   const stroke = selected ? '#ffffff' : mark.style.stroke
   const width = mark.style.width * 400
@@ -206,7 +327,12 @@ function MarkShape({
         onMouseDown={onSelect}
       />
     ) : (
-      <Line points={points} stroke={stroke} strokeWidth={width} onMouseDown={onSelect} />
+      <Line
+        points={points}
+        stroke={stroke}
+        strokeWidth={width}
+        onMouseDown={(event) => onSelect(event)}
+      />
     )
   }
   if (isPath(mark.geometry)) {
@@ -223,7 +349,7 @@ function MarkShape({
         opacity={mark.style.opacity}
         lineCap="round"
         lineJoin="round"
-        onMouseDown={onSelect}
+        onMouseDown={(event) => onSelect(event)}
       />
     )
   }
@@ -237,31 +363,51 @@ function MarkShape({
     width: Math.abs(far.x - origin.x),
     height: Math.abs(far.y - origin.y)
   }
+  const handle =
+    selected && onResize ? (
+      <Circle
+        x={box.x + box.width}
+        y={box.y + box.height}
+        radius={6}
+        fill="#ffffff"
+        stroke="#111111"
+        onMouseDown={(event) => {
+          event.cancelBubble = true
+          onResize(event)
+        }}
+      />
+    ) : null
   if (mark.type === 'ellipse') {
     return (
-      <Ellipse
-        x={box.x + box.width / 2}
-        y={box.y + box.height / 2}
-        radiusX={Math.max(box.width / 2, 1)}
-        radiusY={Math.max(box.height / 2, 1)}
-        stroke={stroke}
-        strokeWidth={width}
-        fill={mark.style.fill === 'none' ? undefined : mark.style.fill}
-        opacity={mark.style.opacity}
-        onMouseDown={onSelect}
-      />
+      <>
+        <Ellipse
+          x={box.x + box.width / 2}
+          y={box.y + box.height / 2}
+          radiusX={Math.max(box.width / 2, 1)}
+          radiusY={Math.max(box.height / 2, 1)}
+          stroke={stroke}
+          strokeWidth={width}
+          fill={mark.style.fill === 'none' ? undefined : mark.style.fill}
+          opacity={mark.style.opacity}
+          onMouseDown={onSelect}
+        />
+        {handle}
+      </>
     )
   }
   if (mark.type === 'highlight_rect') {
     return (
-      <Rect
-        {...box}
-        stroke={stroke}
-        strokeWidth={width}
-        fill={mark.style.stroke}
-        opacity={0.35}
-        onMouseDown={onSelect}
-      />
+      <>
+        <Rect
+          {...box}
+          stroke={stroke}
+          strokeWidth={width}
+          fill={mark.style.stroke}
+          opacity={0.35}
+          onMouseDown={onSelect}
+        />
+        {handle}
+      </>
     )
   }
   return (
@@ -286,6 +432,7 @@ function MarkShape({
           listening={false}
         />
       ) : null}
+      {handle}
     </>
   )
 }

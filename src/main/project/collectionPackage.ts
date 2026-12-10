@@ -18,7 +18,7 @@ import {
   type CollectionPackagePage
 } from '@shared/collectionExport'
 import type { PageRole, PageStatus } from '@shared/collections'
-import { assets, collectionStages, collections } from '../db/schema'
+import { annotationLayers, annotations, assets, collectionStages, collections } from '../db/schema'
 import { extractComicEntries, listComicArchive } from './comicArchive'
 import type { Project } from './project'
 import { tagNameParts } from './tagNames'
@@ -28,8 +28,14 @@ export async function exportCollectionPackage(input: {
   collectionId: string
   destination: string
   includeComments: boolean
+  includeAnnotations?: boolean
 }): Promise<void> {
-  const document = buildPackage(input.project, input.collectionId, input.includeComments)
+  const document = buildPackage(
+    input.project,
+    input.collectionId,
+    input.includeComments,
+    input.includeAnnotations ?? false
+  )
   const staging = `${input.destination}.${randomUUID()}.partial`
   const zip = new ZipFile()
   zip.addBuffer(Buffer.from(JSON.stringify(document)), 'manifest.json')
@@ -89,7 +95,8 @@ export async function importCollectionPackage(
 function buildPackage(
   project: Project,
   collectionId: string,
-  includeComments: boolean
+  includeComments: boolean,
+  includeAnnotations = false
 ): CollectionPackageDocument {
   const row = project.db.select().from(collections).where(eq(collections.id, collectionId)).get()
   if (!row || row.deletedAt) throw new Error('That collection is not in this project.')
@@ -174,7 +181,27 @@ function buildPackage(
           ? [{ pageId: item.pageId, kind: item.kind, title: item.title }]
           : []
       ),
-    assets: [...packed.values()]
+    assets: [...packed.values()],
+    ...(includeAnnotations
+      ? {
+          annotations: project.db
+            .select()
+            .from(annotations)
+            .all()
+            .filter((mark) => mark.ownerKind === 'page_version' && mark.deletedAt == null)
+            .filter((mark) =>
+              pages.some((page) => page.versions.some((version) => version.id === mark.ownerId))
+            )
+            .map((mark) => ({
+              versionId: mark.ownerId,
+              type: mark.type,
+              geometry: mark.geometry,
+              style: mark.style,
+              text: mark.text,
+              status: mark.status
+            }))
+        }
+      : {})
   }
 }
 
@@ -281,6 +308,43 @@ function importDocument(
         if (mapped.unresolved) unresolved.push('A link points outside this package.')
         project.collections.addLink(pageId, mapped.destination)
       }
+    }
+    const layerFor = new Map<string, string>()
+    for (const mark of document.annotations ?? []) {
+      const versionId = versionIds.get(mark.versionId)
+      if (!versionId) {
+        unresolved.push('A mark points at a version that is not in this package.')
+        continue
+      }
+      let layerId = layerFor.get(versionId)
+      if (!layerId) {
+        layerId = randomUUID()
+        layerFor.set(versionId, layerId)
+        project.db
+          .insert(annotationLayers)
+          .values({
+            id: layerId,
+            ownerKind: 'page_version',
+            ownerId: versionId,
+            name: 'Marks',
+            position: 0
+          })
+          .run()
+      }
+      project.db
+        .insert(annotations)
+        .values({
+          id: randomUUID(),
+          ownerKind: 'page_version',
+          ownerId: versionId,
+          layerId,
+          type: mark.type,
+          geometry: (mark.geometry ?? {}) as Record<string, unknown>,
+          style: (mark.style ?? {}) as Record<string, unknown>,
+          text: mark.text,
+          status: mark.status
+        })
+        .run()
     }
     for (const item of document.nav) {
       const pageId = pageIds.get(item.pageId)

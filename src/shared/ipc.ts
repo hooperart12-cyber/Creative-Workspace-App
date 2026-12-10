@@ -367,8 +367,39 @@ export interface IpcRequests {
     result: { id: string }
   }
   'ann:copy': { args: [ids: string[], target: unknown]; result: { created: string[] } }
+  'ann:readLineage': {
+    args: [kind: 'slide' | 'page_version', id: string]
+    result: { parentId: string | null; notes: string }
+  }
   'ann:lineage': {
     args: [kind: 'slide' | 'page_version', id: string, parentId: string | null, notes: string]
+    result: void
+  }
+  'ann:transform': {
+    args: [items: { id: string; revision: number; geometry: unknown }[]]
+    result: { undos: AnnotationUndo[] }
+  }
+  'ann:duplicate': { args: [ids: string[]]; result: { created: string[] } }
+  'ann:addLayer': { args: [owner: unknown, name: string]; result: { id: string } }
+  'ann:renameLayer': {
+    args: [id: string, revision: number, name: string]
+    result: { revision: number }
+  }
+  'ann:reorderLayers': { args: [owner: unknown, ids: string[]]; result: void }
+  'ann:trashLayer': {
+    args: [id: string, revision: number, mode: 'move' | 'trash']
+    result: void
+  }
+  'ann:threads': {
+    args: [owner: unknown]
+    result: { id: string; kind: 'm8_comment' | 'm9_page_comment'; body: string }[]
+  }
+  'ann:messages': {
+    args: [kind: 'm8_comment' | 'm9_page_comment', threadId: string]
+    result: { available: boolean; messages: { body: string; createdAt: number }[] }
+  }
+  'ann:flatten': {
+    args: [owner: unknown, destination: string, layerIds: string[] | null]
     result: void
   }
   'nav:createAnchor': {
@@ -571,7 +602,12 @@ export interface IpcRequests {
   'project:exportZip': { args: [destination: string]; result: void }
   'project:importZip': { args: [zipPath: string, parentDir: string, name: string]; result: string }
   'board:exportPackage': {
-    args: [boardId: string, destination: string, includeComments: boolean]
+    args: [
+      boardId: string,
+      destination: string,
+      includeComments: boolean,
+      includeAnnotations?: boolean
+    ]
     result: void
   }
   'board:importPackage': {
@@ -891,7 +927,12 @@ export interface IpcRequests {
     result: { files: string[]; warnings: ExportWarning[] }
   }
   'collections:exportPackage': {
-    args: [collectionId: string, destination: string, includeComments: boolean]
+    args: [
+      collectionId: string,
+      destination: string,
+      includeComments: boolean,
+      includeAnnotations?: boolean
+    ]
     result: void
   }
   'collections:importPackage': {
@@ -1072,7 +1113,17 @@ export const IPC_CHANNELS = [
   'ann:undo',
   'ann:link',
   'ann:copy',
+  'ann:readLineage',
   'ann:lineage',
+  'ann:transform',
+  'ann:duplicate',
+  'ann:addLayer',
+  'ann:renameLayer',
+  'ann:reorderLayers',
+  'ann:trashLayer',
+  'ann:threads',
+  'ann:messages',
+  'ann:flatten',
   'nav:createAnchor',
   'nav:updateAnchor',
   'nav:trashAnchor',

@@ -4,6 +4,8 @@ import { assetUrl } from '@shared/assets'
 import { cropPixels, type ImageCrop } from '@shared/crop'
 import { stackSettings } from '@shared/stacks'
 import type { CanvasObject, StackSlide } from '@shared/types'
+import { CopyMarks } from '../canvas/CopyMarks'
+import { VersionCommentLinks } from '../canvas/AnnotationToolbar'
 import { OwnerMarks } from '../canvas/OwnerMarks'
 import { useCanvasStore } from '../store/canvasStore'
 import { useProjectStore } from '../store/projectStore'
@@ -430,6 +432,47 @@ function StackViewerBody({
             >
               {useCanvasStore.getState().showAnnotations ? 'Hide annotations' : 'Show annotations'}
             </button>
+            {slide ? (
+              <CopyMarks
+                source={{ kind: 'slide', slideId: slide.id }}
+                sourceSize={
+                  slide.asset?.width && slide.asset.height
+                    ? { width: slide.asset.width, height: slide.asset.height }
+                    : null
+                }
+                targets={slides
+                  .filter((item) => item.id !== slide.id)
+                  .map((item) => ({
+                    label: item.asset?.originalName ?? 'Slide',
+                    owner: { kind: 'slide' as const, slideId: item.id },
+                    size:
+                      item.asset?.width && item.asset.height
+                        ? { width: item.asset.width, height: item.asset.height }
+                        : null
+                  }))}
+              />
+            ) : null}
+            {slide ? (
+              <input
+                aria-label="Revision notes"
+                className="w-28 bg-white/10 px-1 text-xs"
+                placeholder="Revision notes"
+                onBlur={(event) => {
+                  void window.api
+                    .invoke('ann:readLineage', 'slide', slide.id)
+                    .then((line) =>
+                      window.api.invoke(
+                        'ann:lineage',
+                        'slide',
+                        slide.id,
+                        line.parentId,
+                        event.target.value
+                      )
+                    )
+                }}
+              />
+            ) : null}
+            {slide ? <VersionCommentLinks owner={{ kind: 'slide', slideId: slide.id }} /> : null}
             <button
               className={button}
               onClick={() =>

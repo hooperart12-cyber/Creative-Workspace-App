@@ -21,6 +21,8 @@ import {
   annotations,
   assets,
   boardObjects,
+  commentMessages,
+  pageCommentMessages,
   pageComments,
   pageVersions,
   stackSlides
@@ -71,7 +73,7 @@ export class AnnotationRepository {
     return {
       layers: layers.map(layerView),
       marks: marks.map(markView),
-      threads: threads.map(threadView)
+      threads: threads.map((link) => this.threadRecord(link))
     }
   }
 
@@ -81,7 +83,9 @@ export class AnnotationRepository {
     return this.addLayer(owner, 'Marks')
   }
 
-  addLayer(owner: AnnotationOwner, name: string): AnnotationLayerRecord {
+  addLayer(value: unknown, name: string): AnnotationLayerRecord {
+    const owner = parseOwner(value)
+    if (!owner) throw new Error('That artwork cannot hold a mark.')
     this.requireOwner(owner)
     const clean = cleanName(name)
     const id = randomUUID()
@@ -271,10 +275,11 @@ export class AnnotationRepository {
         )
       )
       .get()
-    if (existing) return threadView(existing)
+    if (existing) return this.threadRecord(existing)
     const id = randomUUID()
     this.db.insert(annotationThreadLinks).values({ id, annotationId, threadKind, threadId }).run()
-    return { id, annotationId, threadKind, threadId }
+    this.index(annotationId, mark.text)
+    return this.threadRecord({ id, annotationId, threadKind, threadId })
   }
 
   unlinkThread(annotationId: string, linkId: string): void {
@@ -287,6 +292,218 @@ export class AnnotationRepository {
         )
       )
       .run()
+  }
+
+  transform(items: { id: string; revision: number; geometry: unknown }[]): {
+    undos: AnnotationUndo[]
+  } {
+    const ready = items.map((item) => {
+      const row = this.markRow(item.id)
+      this.expect(row.revision, item.revision)
+      const geometry = parseGeometry(row.type as MarkType, item.geometry)
+      if (!geometry) throw new Error('That mark cannot be stored.')
+      return { row, geometry }
+    })
+    const undos: AnnotationUndo[] = []
+    for (const { row, geometry } of ready) {
+      undos.push({
+        action: 'update',
+        id: row.id,
+        expectedRevision: row.revision + 1,
+        before: {
+          layerId: row.layerId,
+          geometry: row.geometry,
+          style: row.style,
+          text: row.text,
+          status: row.status,
+          label: row.label,
+          deletedAt: null
+        }
+      })
+      this.db
+        .update(annotations)
+        .set({
+          geometry: geometry as unknown as Record<string, unknown>,
+          revision: row.revision + 1,
+          updatedAt: new Date()
+        })
+        .where(and(eq(annotations.id, row.id), eq(annotations.revision, row.revision)))
+        .run()
+    }
+    return { undos }
+  }
+
+  duplicate(ids: string[]): { created: string[] } {
+    const created: string[] = []
+    for (const id of ids) {
+      const row = this.markRow(id)
+      const geometry = parseGeometry(row.type as MarkType, row.geometry)
+      if (!geometry) continue
+      const moved =
+        'points' in geometry
+          ? { points: geometry.points.map((point) => ({ u: point.u + 0.02, v: point.v + 0.02 })) }
+          : 'x1' in geometry
+            ? {
+                x1: geometry.x1 + 0.02,
+                y1: geometry.y1 + 0.02,
+                x2: geometry.x2 + 0.02,
+                y2: geometry.y2 + 0.02
+              }
+            : { ...geometry, x: geometry.x + 0.02, y: geometry.y + 0.02 }
+      const made = this.create({
+        owner: ownerFrom(row.ownerKind, row.ownerId),
+        type: row.type as MarkType,
+        geometry: moved,
+        style: row.style,
+        text: row.text,
+        layerId: row.layerId
+      })
+      created.push(made.id)
+    }
+    return { created }
+  }
+
+  reorderLayers(owner: unknown, orderedIds: string[]): void {
+    const parsed = parseOwner(owner)
+    if (!parsed) throw new Error('That artwork cannot hold a mark.')
+    orderedIds.forEach((id, index) => {
+      const row = this.layerRow(id)
+      if (row.ownerKind !== parsed.kind || row.ownerId !== ownerId(parsed)) {
+        throw new Error('That layer is not on this artwork.')
+      }
+      this.db
+        .update(annotationLayers)
+        .set({ position: index, updatedAt: new Date() })
+        .where(eq(annotationLayers.id, id))
+        .run()
+    })
+  }
+
+  trashLayer(id: string, revision: number, mode: 'move' | 'trash'): void {
+    const layer = this.layerRow(id)
+    this.expect(layer.revision, revision)
+    const owner = ownerFrom(layer.ownerKind, layer.ownerId)
+    if (mode === 'move') {
+      const fallback =
+        this.state(owner).layers.find((item) => item.id !== id) ?? this.addLayer(owner, 'Marks')
+      this.db
+        .update(annotations)
+        .set({ layerId: fallback.id, updatedAt: new Date() })
+        .where(and(eq(annotations.layerId, id), isNull(annotations.deletedAt)))
+        .run()
+    } else {
+      this.db
+        .update(annotations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(eq(annotations.layerId, id))
+        .run()
+    }
+    this.db
+      .update(annotationLayers)
+      .set({ deletedAt: new Date(), revision: revision + 1, updatedAt: new Date() })
+      .where(eq(annotationLayers.id, id))
+      .run()
+  }
+
+  eligibleThreads(
+    owner: unknown
+  ): { id: string; kind: 'm8_comment' | 'm9_page_comment'; body: string }[] {
+    const parsed = parseOwner(owner)
+    if (!parsed) return []
+    if (parsed.kind === 'page_version') {
+      const version = this.db
+        .select({ pageId: pageVersions.pageId })
+        .from(pageVersions)
+        .where(eq(pageVersions.id, parsed.versionId))
+        .get()
+      if (!version) return []
+      const threads = this.db
+        .select()
+        .from(pageComments)
+        .where(and(eq(pageComments.pageId, version.pageId), isNull(pageComments.deletedAt)))
+        .all()
+      return threads.map((thread) => ({
+        id: thread.id,
+        kind: 'm9_page_comment' as const,
+        body: this.pageThreadBody(thread.id)
+      }))
+    }
+    const objectId = parsed.kind === 'appearance' ? parsed.objectId : null
+    let boardId: string | null = null
+    if (objectId) {
+      boardId =
+        this.db
+          .select({ boardId: boardObjects.boardId })
+          .from(boardObjects)
+          .where(eq(boardObjects.id, objectId))
+          .get()?.boardId ?? null
+    } else if (parsed.kind === 'slide') {
+      const slide = this.db
+        .select({ stackId: stackSlides.stackId })
+        .from(stackSlides)
+        .where(eq(stackSlides.id, parsed.slideId))
+        .get()
+      boardId = slide
+        ? (this.db
+            .select({ boardId: boardObjects.boardId })
+            .from(boardObjects)
+            .where(eq(boardObjects.id, slide.stackId))
+            .get()?.boardId ?? null)
+        : null
+    }
+    if (!boardId) return []
+    return this.db
+      .select()
+      .from(boardObjects)
+      .where(
+        and(
+          eq(boardObjects.boardId, boardId),
+          eq(boardObjects.type, 'comment'),
+          isNull(boardObjects.deletedAt)
+        )
+      )
+      .all()
+      .map((row) => ({
+        id: row.id,
+        kind: 'm8_comment' as const,
+        body: this.boardThreadBody(row.id)
+      }))
+  }
+
+  messages(
+    kind: 'm8_comment' | 'm9_page_comment',
+    threadId: string
+  ): { available: boolean; messages: { body: string; createdAt: number }[] } {
+    if (kind === 'm9_page_comment') {
+      const thread = this.db.select().from(pageComments).where(eq(pageComments.id, threadId)).get()
+      if (!thread || thread.deletedAt) return { available: false, messages: [] }
+      const rows = this.db
+        .select()
+        .from(pageCommentMessages)
+        .where(
+          and(eq(pageCommentMessages.commentId, threadId), isNull(pageCommentMessages.deletedAt))
+        )
+        .all()
+      return {
+        available: true,
+        messages: rows.map((row) => ({ body: row.body, createdAt: row.createdAt.getTime() }))
+      }
+    }
+    const thread = this.db
+      .select()
+      .from(boardObjects)
+      .where(and(eq(boardObjects.id, threadId), eq(boardObjects.type, 'comment')))
+      .get()
+    if (!thread || thread.deletedAt) return { available: false, messages: [] }
+    const rows = this.db
+      .select()
+      .from(commentMessages)
+      .where(and(eq(commentMessages.commentId, threadId), isNull(commentMessages.deletedAt)))
+      .all()
+    return {
+      available: true,
+      messages: rows.map((row) => ({ body: row.body, createdAt: row.createdAt.getTime() }))
+    }
   }
 
   copyTo(ids: string[], target: unknown): { created: string[] } {
@@ -320,6 +537,20 @@ export class AnnotationRepository {
       created.push(copyId)
     }
     return { created }
+  }
+
+  readLineage(
+    kind: 'slide' | 'page_version',
+    id: string
+  ): { parentId: string | null; notes: string } {
+    if (kind === 'slide') {
+      const row = this.db.select().from(stackSlides).where(eq(stackSlides.id, id)).get()
+      if (!row) throw new Error('That slide is gone.')
+      return { parentId: row.parentSlideId, notes: row.revisionNotes ?? '' }
+    }
+    const row = this.db.select().from(pageVersions).where(eq(pageVersions.id, id)).get()
+    if (!row) throw new Error('That version is gone.')
+    return { parentId: row.parentVersionId, notes: row.revisionNotes ?? '' }
   }
 
   setSlideLineage(slideId: string, parentSlideId: string | null, notes: string): void {
@@ -493,12 +724,64 @@ export class AnnotationRepository {
   }
 
   private index(id: string, text: string): void {
+    const links = this.db
+      .select()
+      .from(annotationThreadLinks)
+      .where(eq(annotationThreadLinks.annotationId, id))
+      .all()
+    const replies = links
+      .map((link) =>
+        link.threadKind === 'm9_page_comment'
+          ? this.pageThreadBody(link.threadId)
+          : this.boardThreadBody(link.threadId)
+      )
+      .filter(Boolean)
+      .join('\n')
+    const body = replies ? `${text}\n${replies}` : text
     const title = text.trim().slice(0, 80) || 'Mark'
     this.db.run(sql`DELETE FROM search_documents WHERE kind = 'annotation' AND source_id = ${id}`)
     this.db.run(sql`
       INSERT INTO search_documents (kind, source_id, title, body)
-      VALUES ('annotation', ${id}, ${title}, ${text})
+      VALUES ('annotation', ${id}, ${title}, ${body})
     `)
+  }
+
+  private threadRecord(row: {
+    id: string
+    annotationId: string
+    threadKind: string
+    threadId: string
+  }): ThreadLinkRecord {
+    const kind = row.threadKind === 'm9_page_comment' ? 'm9_page_comment' : 'm8_comment'
+    return {
+      id: row.id,
+      annotationId: row.annotationId,
+      threadKind: kind,
+      threadId: row.threadId,
+      available: this.messages(kind, row.threadId).available
+    }
+  }
+
+  private boardThreadBody(commentId: string): string {
+    return this.db
+      .select({ body: commentMessages.body })
+      .from(commentMessages)
+      .where(and(eq(commentMessages.commentId, commentId), isNull(commentMessages.deletedAt)))
+      .all()
+      .map((row) => row.body)
+      .join('\n')
+  }
+
+  private pageThreadBody(commentId: string): string {
+    return this.db
+      .select({ body: pageCommentMessages.body })
+      .from(pageCommentMessages)
+      .where(
+        and(eq(pageCommentMessages.commentId, commentId), isNull(pageCommentMessages.deletedAt))
+      )
+      .all()
+      .map((row) => row.body)
+      .join('\n')
   }
 
   private slideCycle(slideId: string, parentId: string): boolean {
@@ -568,15 +851,6 @@ function markView(row: typeof annotations.$inferSelect): AnnotationRecord {
     label: row.label,
     revision: row.revision,
     updatedAt: row.updatedAt.getTime()
-  }
-}
-
-function threadView(row: typeof annotationThreadLinks.$inferSelect): ThreadLinkRecord {
-  return {
-    id: row.id,
-    annotationId: row.annotationId,
-    threadKind: row.threadKind === 'm9_page_comment' ? 'm9_page_comment' : 'm8_comment',
-    threadId: row.threadId
   }
 }
 

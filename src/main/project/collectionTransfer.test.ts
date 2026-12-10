@@ -303,6 +303,59 @@ describe('collection export', () => {
     )
     expect(project.collections.list().map((item) => item.id)).toEqual(before)
   })
+
+  it('copies page-version marks only when the package includes annotations', async () => {
+    const created = project.collections.create({ title: 'Marked pages', placeholderCount: 1 })
+    const pageId = created.pageIds[0]!
+    const png = await sharp({
+      create: { width: 12, height: 8, channels: 3, background: 'white' }
+    })
+      .png()
+      .toBuffer()
+    writeFileSync(join(dir, 'marked-page.png'), png)
+    const asset = await project.assets.importFile(join(dir, 'marked-page.png'))
+    const version = project.collections.addVersion(pageId, { assetId: asset.id, name: 'Sketch' })
+    const mark = project.annotations.create({
+      owner: { kind: 'page_version', versionId: version.id },
+      type: 'text',
+      geometry: { x: 0.1, y: 0.2, w: 0.4, h: 0.2, rotation: 0 },
+      text: 'Margin note'
+    })
+    const clean = join(dir, 'clean.cwcollection.zip')
+    const marked = join(dir, 'marked.cwcollection.zip')
+    await exportCollectionPackage({
+      project,
+      collectionId: created.id,
+      destination: clean,
+      includeComments: false,
+      includeAnnotations: false
+    })
+    await exportCollectionPackage({
+      project,
+      collectionId: created.id,
+      destination: marked,
+      includeComments: false,
+      includeAnnotations: true
+    })
+    const cleanImport = await importCollectionPackage(project, clean)
+    const markedImport = await importCollectionPackage(project, marked)
+    const cleanPage = project.collections.pages(cleanImport.collectionId)[0]!
+    const markedPage = project.collections.pages(markedImport.collectionId)[0]!
+    const cleanVersion = project.collections.versions(cleanPage.id)[0]!
+    const markedVersion = project.collections.versions(markedPage.id)[0]!
+    expect(
+      project.annotations.state({ kind: 'page_version', versionId: cleanVersion.id }).marks
+    ).toHaveLength(0)
+    const copied = project.annotations.state({
+      kind: 'page_version',
+      versionId: markedVersion.id
+    }).marks
+    expect(copied.map((item) => item.text)).toEqual(['Margin note'])
+    expect(copied[0]?.id).not.toBe(mark.id)
+    expect(
+      project.annotations.state({ kind: 'page_version', versionId: version.id }).marks[0]?.text
+    ).toBe('Margin note')
+  })
 })
 
 function zipWithNames(names: string[]): Buffer {
