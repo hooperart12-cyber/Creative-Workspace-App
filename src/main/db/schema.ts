@@ -187,6 +187,8 @@ export const stackSlides = sqliteTable(
     layoutCropW: integer('layout_crop_w'),
     layoutCropH: integer('layout_crop_h'),
     sourceObjectId: text('source_object_id'),
+    parentSlideId: text('parent_slide_id'),
+    revisionNotes: text('revision_notes'),
     ...timestamps
   },
   (t) => [
@@ -374,6 +376,8 @@ export const pageVersions = sqliteTable(
     cropW: integer('crop_w'),
     cropH: integer('crop_h'),
     sourceSlideId: text('source_slide_id'),
+    parentVersionId: text('parent_version_id'),
+    revisionNotes: text('revision_notes'),
     ...timestamps
   },
   (t) => [index('page_versions_page_idx').on(t.pageId, t.position)]
@@ -559,4 +563,58 @@ export const navPins = sqliteTable(
     ...softDelete
   },
   (t) => [index('nav_pins_group_idx').on(t.groupId, t.orderKey)]
+)
+
+/** A named group of marks on one image appearance, stack slide, or page version. */
+export const annotationLayers = sqliteTable(
+  'annotation_layers',
+  {
+    id: text('id').primaryKey(),
+    ownerKind: text('owner_kind').notNull(),
+    ownerId: text('owner_id').notNull(),
+    name: text('name').notNull(),
+    position: real('position').notNull().default(0),
+    revision: integer('revision').notNull().default(0),
+    ...timestamps,
+    ...softDelete
+  },
+  (t) => [index('annotation_layers_owner_idx').on(t.ownerKind, t.ownerId, t.position)]
+)
+
+/** A mark on one owner. Geometry is normalized to the full source image. */
+export const annotations = sqliteTable(
+  'annotations',
+  {
+    id: text('id').primaryKey(),
+    ownerKind: text('owner_kind').notNull(),
+    ownerId: text('owner_id').notNull(),
+    layerId: text('layer_id')
+      .notNull()
+      .references(() => annotationLayers.id),
+    type: text('type').notNull(),
+    geometry: text('geometry', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    style: text('style', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+    text: text('text').notNull().default(''),
+    status: text('status').notNull().default('open'),
+    label: text('label').notNull().default(''),
+    revision: integer('revision').notNull().default(0),
+    ...timestamps,
+    ...softDelete
+  },
+  (t) => [index('annotations_owner_idx').on(t.ownerKind, t.ownerId, t.deletedAt)]
+)
+
+/** A link from a mark to an existing M8 or M9 thread. The thread stays the reply store. */
+export const annotationThreadLinks = sqliteTable(
+  'annotation_thread_links',
+  {
+    id: text('id').primaryKey(),
+    annotationId: text('annotation_id')
+      .notNull()
+      .references(() => annotations.id),
+    threadKind: text('thread_kind').notNull(),
+    threadId: text('thread_id').notNull(),
+    createdAt: timestamps.createdAt
+  },
+  (t) => [uniqueIndex('annotation_thread_unique').on(t.annotationId, t.threadKind, t.threadId)]
 )

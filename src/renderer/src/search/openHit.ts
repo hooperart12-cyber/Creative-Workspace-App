@@ -64,6 +64,21 @@ export async function openSearchHit(hit: SearchHit, query: string): Promise<void
     useCanvasStore.getState().setStackPreview({ objectId: hit.objectId, slideId: hit.slideId })
     return
   }
+  if (hit.kind === 'annotation' && hit.objectId && hit.boardId) {
+    await openAppearance({
+      objectId: hit.objectId,
+      boardId: hit.boardId,
+      boardTitle: hit.title,
+      path: hit.location,
+      x: 0,
+      y: 0
+    })
+    useCanvasStore.setState({
+      showAnnotations: true,
+      annotationSelectedId: hit.sourceId
+    })
+    return
+  }
   if (hit.kind === 'note') {
     const object = await window.api.invoke('objects:read', hit.sourceId)
     if (!object) return

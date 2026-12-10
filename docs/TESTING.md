@@ -92,6 +92,21 @@ Use a project that already has two boards and one image card. M10 does not add a
 
 **Not in M10.** Automatic contents from headings, boards, or collections. A tabbed or side-by-side pin preview. A second project contents list. Nested collection contents. A contents package format. A PDF outline item that is only a page position is not an exact heading link. Note headings use a stored id, and PDF headings use a named destination. Rows 10.1–10.8 stay a manual Windows check. They are not replaced by the automated tests.
 
+### M11 — Artwork annotations (not hand-checked)
+
+These rows are not done. Automated tests do not check them off.
+
+| # | Do this | Pass | Fail |
+|---|---|---|---|
+| 11.1 | Right-click an image card, choose Annotate, and draw a rectangle on the card. Exit. | The toolbar sits beside that card. The mark stays on the card. The image file is unchanged. | The mark is baked into the file, or the toolbar is a separate window. |
+| 11.2 | Hide annotations, then show them again. Rotate or crop the card. | The board is clean while hidden. The mark stays on the artwork after rotate and crop. | The mark jumps off the picture or stays visible when hidden. |
+| 11.3 | Annotate one stack slide, add another slide of the same file, and compare them. | The second slide has no marks until you copy them. | Marks appear on the new slide by themselves. |
+| 11.4 | Annotate one page version in Artwork Review. Switch the displayed version. Open Reader. | The other version has its own marks. Reader stays clean and its place is unchanged. | Review changes the displayed image or Reader resume. |
+| 11.5 | Link a mark to an existing comment. Resolve the mark. | The comment thread is the same thread. Resolving the mark does not delete the thread. | A second copy of the replies appears. |
+| 11.6 | Export a clean image, then an image with marks. Pack a board with annotations off, then on. | The clean file has no marks. The original asset is untouched. A package without the option has no marks. | The original file is overwritten, or marks appear without asking. |
+| 11.7 | Open the same project in two windows. Hide a layer in one. Edit a mark in the other. | Each window keeps its own visibility. A stale undo does not erase the newer edit. | One window's view replaces the other's, or undo overwrites a newer save. |
+| 11.8 | Back up the project, add a mark, restore the backup. | The restore brings back the marks that were in that backup. | Marks are missing, or the image bytes changed. |
+
 ### M8 — Connections, links, and comments (in progress)
 
 Use a project that already has two image cards on one board, plus a second board. M8 is not finished. A failed step in this table is a bug. Anything in **Not ready yet** is unfinished work, not a regression.

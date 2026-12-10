@@ -67,6 +67,25 @@ async function openPrepared(prepared: PreparedTarget): Promise<void> {
     return
   }
   if (destination.kind === 'anchor') return
+  if (destination.kind === 'annotation') {
+    if (destination.ownerKind !== 'appearance') {
+      showNotice('That mark is unavailable.')
+      return
+    }
+    const object = await window.api.invoke('objects:read', destination.ownerId)
+    if (!object) {
+      showNotice('That mark is unavailable.')
+      return
+    }
+    const workspace = useWorkspaceStore.getState()
+    if (workspace.board?.id !== object.boardId) await workspace.openBoard(object.boardId)
+    useCanvasStore.setState({
+      showAnnotations: true,
+      annotationSelectedId: destination.annotationId,
+      annotateObjectId: object.id
+    })
+    return
+  }
   if (destination.kind === 'heading') {
     const workspace = useWorkspaceStore.getState()
     if (workspace.board?.id !== destination.boardId) await workspace.openBoard(destination.boardId)

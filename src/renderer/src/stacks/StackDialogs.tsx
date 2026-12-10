@@ -4,6 +4,7 @@ import { assetUrl } from '@shared/assets'
 import { cropPixels, type ImageCrop } from '@shared/crop'
 import { stackSettings } from '@shared/stacks'
 import type { CanvasObject, StackSlide } from '@shared/types'
+import { OwnerMarks } from '../canvas/OwnerMarks'
 import { useCanvasStore } from '../store/canvasStore'
 import { useProjectStore } from '../store/projectStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
@@ -424,6 +425,14 @@ function StackViewerBody({
             <button
               className={button}
               onClick={() =>
+                useCanvasStore.setState((state) => ({ showAnnotations: !state.showAnnotations }))
+              }
+            >
+              {useCanvasStore.getState().showAnnotations ? 'Hide annotations' : 'Show annotations'}
+            </button>
+            <button
+              className={button}
+              onClick={() =>
                 setViewer({ ...viewer, mode: viewer.mode === 'gallery' ? 'focus' : 'gallery' })
               }
             >
@@ -544,6 +553,7 @@ function CroppedOriginal({ projectId, slide }: { projectId: string; slide: Stack
         style={placed}
         onLoad={() => setReady(true)}
       />
+      <OwnerMarks owner={{ kind: 'slide', slideId: slide.id }} style={placed} />
     </>
   )
 }

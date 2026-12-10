@@ -623,9 +623,13 @@ export class TagRepository {
                 ? this.db.get(
                     sql`SELECT id FROM collection_pages WHERE id = ${id} AND deleted_at IS NULL`
                   )
-                : this.db.get(sql`SELECT id FROM board_objects WHERE id = ${id}`)
+                : type === 'annotation'
+                  ? this.db.get(
+                      sql`SELECT id FROM annotations WHERE id = ${id} AND deleted_at IS NULL`
+                    )
+                  : this.db.get(sql`SELECT id FROM board_objects WHERE id = ${id}`)
     if (!row) throw new Error('That item no longer exists.')
-    if (!['asset', 'entry', 'object', 'board', 'slide', 'page'].includes(type)) {
+    if (!['asset', 'entry', 'object', 'board', 'slide', 'page', 'annotation'].includes(type)) {
       throw new Error('That item cannot be tagged.')
     }
   }

@@ -192,6 +192,14 @@ const SAVE_CHANNELS = new Set<string>([
   'nav:trashNode',
   'nav:restoreNode',
   'nav:undo',
+  'ann:create',
+  'ann:update',
+  'ann:trash',
+  'ann:restore',
+  'ann:undo',
+  'ann:link',
+  'ann:copy',
+  'ann:lineage',
   'nav:createAnchor',
   'nav:updateAnchor',
   'nav:trashAnchor',
@@ -905,6 +913,53 @@ export function registerIpcHandlers(registry: ProjectRegistry, recent: RecentPro
   handle('nav:undo', (event, action) => {
     const project = requireProject(event)
     project.navigation.undo(action)
+    broadcastContent(project)
+  })
+  handle('ann:state', (event, owner) => requireProject(event).annotations.state(owner))
+  handle('ann:create', (event, input) => {
+    const project = requireProject(event)
+    const result = project.annotations.create(input)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:update', (event, id, revision, patch) => {
+    const project = requireProject(event)
+    const result = project.annotations.update(id, revision, patch)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:trash', (event, id, revision) => {
+    const project = requireProject(event)
+    const result = project.annotations.trash(id, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:restore', (event, id) => {
+    const project = requireProject(event)
+    project.annotations.restore(id)
+    broadcastContent(project)
+  })
+  handle('ann:undo', (event, action) => {
+    const project = requireProject(event)
+    project.annotations.undo(action)
+    broadcastContent(project)
+  })
+  handle('ann:link', (event, annotationId, threadKind, threadId) => {
+    const project = requireProject(event)
+    const result = project.annotations.linkThread(annotationId, threadKind, threadId)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:copy', (event, ids, target) => {
+    const project = requireProject(event)
+    const result = project.annotations.copyTo(ids, target)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:lineage', (event, kind, id, parentId, notes) => {
+    const project = requireProject(event)
+    if (kind === 'slide') project.annotations.setSlideLineage(id, parentId, notes)
+    else project.annotations.setVersionLineage(id, parentId, notes)
     broadcastContent(project)
   })
   handle('nav:createAnchor', (event, input) => {

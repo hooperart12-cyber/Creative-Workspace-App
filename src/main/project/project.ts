@@ -12,6 +12,7 @@ import {
   type ProjectDb
 } from '../db/client'
 import { assets, boards, projectMeta } from '../db/schema'
+import { AnnotationRepository } from './annotations'
 import { AssetRepository } from './assets'
 import { createRecoveryPoint } from './backup'
 import { BoardRepository } from './boards'
@@ -52,6 +53,7 @@ export class Project {
   readonly relations: RelationRepository
   readonly collections: CollectionRepository
   readonly navigation: NavigationRepository
+  readonly annotations: AnnotationRepository
 
   private constructor(
     readonly path: string,
@@ -77,6 +79,7 @@ export class Project {
     this.relations = new RelationRepository(db, this.boards)
     this.collections = new CollectionRepository(db)
     this.navigation = new NavigationRepository(db, this.boards, this.objects, this.collections)
+    this.annotations = new AnnotationRepository(db)
     this.stacks.normalizeDisplayed()
   }
 

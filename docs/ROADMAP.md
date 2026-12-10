@@ -157,10 +157,18 @@ On `feat/m10-linked-navigation`, from M9 `1f0ce6d` (ADR-022). The pull request t
 - [x] Contents cards, drag onto the list, and search from the command palette
 - [ ] Hand-check on Windows (TESTING.md 10.1–10.8)
 
+## M11 — Artwork annotations and revisions (§11) 🚧
+On `feat/m11-artwork-annotations`, from the current M10 tip (ADR-023). The pull request targets `feat/m10-linked-navigation`. M6–M10 stay unmerged. Marks belong to one image card, stack slide, or page version. The original file is not edited.
+
+- [x] Stored marks, layers, and crop-space coordinates
+- [x] Annotate on a canvas image card, with a floating toolbar
+- [ ] Stack and page-version review, copy, layers, comments, search, and packages are only partly in place
+- [ ] Hand-check on Windows (TESTING.md 11.1–11.8)
+
 ## Later (post-MVP), in suggested order
 4. Page collections, planner, reader mode (§10) — started as M9; not finished
 5. Linked TOC, named anchors, pinned panel (§13, §14) — started as M10; hand-check still open
-6. Annotations and revisions (§11)
+6. Annotations and revisions (§11) — started as M11; hand-check still open
 7. Board snapshots (§20)
 8. More formats: TIFF, PSD, .procreate, .clip, DOCX (§7, §6)
 9. Drop images straight into a nested board card; paste image URLs from the web

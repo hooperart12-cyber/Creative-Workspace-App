@@ -24,6 +24,7 @@ Statuses: ✅ Accepted · 🟡 Tentative (will be confirmed when the feature is 
 | [018](#adr-018--scoped-tags-and-tag-search) | Scoped tags and tag search | ✅ |
 | [019](#adr-019--image-stacks-and-appearance-crops) | Image stacks and appearance crops | ✅ |
 | [021](#adr-021--page-collections-are-not-canvas-cards) | Page collections are not canvas cards | ✅ |
+| [023](#adr-023--artwork-annotations-belong-to-one-appearance) | Artwork annotations belong to one appearance | ✅ |
 
 ---
 
@@ -656,3 +657,23 @@ MyProject.cwproj/
 
 - M10 is stacked on `feat/m9-page-collections`. M6, M7, M8, and M9 stay unmerged.
 - A test journal that stops before M10 must omit `0009_linked_navigation`. The migration only adds tables.
+
+## ADR-023 — Artwork annotations belong to one appearance
+
+**Date:** 2026-12-10 · **Status:** ✅ Accepted · **Requirements:** §11 · **Extends:** ADR-019 (slides and crops), ADR-021 (page versions), ADR-022 (typed destinations)
+
+**Decision.** The owner's locked choices D01–D24 are the spec. Marks belong to one canvas image card, one stack slide, or one page version. The same file can carry different marks on different cards. The original asset bytes are never rewritten.
+
+- The canvas tool is a floating toolbar on the selected image card. The board stays clean until Annotate or Show annotations. Reader stays clean.
+- Coordinates are fractions of the full image. A crop only clips what is drawn.
+- A mark may link to an existing board comment or page comment. It does not copy that thread.
+- A new slide or page version does not receive marks until someone copies them.
+- Layers, names, and order are project data. Which layers a window shows is that window's own state.
+- Search, tags, and navigation gain an annotation target. A package includes marks only when asked.
+
+**Not in this slice.** Painting brushes, raster layers, cloud review, automatic repositioning, a global asset-version table, and a new backup engine.
+
+**Consequences.**
+
+- M11 is stacked on `feat/m10-linked-navigation`. Pull requests #11–#15 stay open.
+- Migration `0010_artwork_annotations` follows `0009_linked_navigation`. A test journal that stops before M11 must omit `0010_artwork_annotations` as well as every later tag.

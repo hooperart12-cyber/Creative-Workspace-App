@@ -11,6 +11,7 @@ import type {
   PageStatus,
   TemplateData
 } from './collections'
+import type { AnnotationState, AnnotationUndo, MarkType } from './annotations'
 import type { Destination } from './destinations'
 import type { NavState, NavUndo, PreparedTarget } from './navigation'
 import type { ImageCrop } from './crop'
@@ -329,6 +330,47 @@ export interface IpcRequests {
   }
   'nav:restoreNode': { args: [id: string]; result: void }
   'nav:undo': { args: [action: NavUndo]; result: void }
+  'ann:state': { args: [owner: unknown]; result: AnnotationState }
+  'ann:create': {
+    args: [
+      input: {
+        owner: unknown
+        type: MarkType
+        geometry: unknown
+        style?: unknown
+        text?: string
+        layerId?: string | null
+      }
+    ]
+    result: { id: string; revision: number; undo: AnnotationUndo }
+  }
+  'ann:update': {
+    args: [
+      id: string,
+      revision: number,
+      patch: {
+        geometry?: unknown
+        style?: unknown
+        text?: string
+        status?: 'open' | 'resolved'
+        layerId?: string
+        label?: string
+      }
+    ]
+    result: { revision: number; undo: AnnotationUndo }
+  }
+  'ann:trash': { args: [id: string, revision: number]; result: { undo: AnnotationUndo } }
+  'ann:restore': { args: [id: string]; result: void }
+  'ann:undo': { args: [action: AnnotationUndo]; result: void }
+  'ann:link': {
+    args: [annotationId: string, threadKind: 'm8_comment' | 'm9_page_comment', threadId: string]
+    result: { id: string }
+  }
+  'ann:copy': { args: [ids: string[], target: unknown]; result: { created: string[] } }
+  'ann:lineage': {
+    args: [kind: 'slide' | 'page_version', id: string, parentId: string | null, notes: string]
+    result: void
+  }
   'nav:createAnchor': {
     args: [
       input: {
@@ -1022,6 +1064,15 @@ export const IPC_CHANNELS = [
   'nav:trashNode',
   'nav:restoreNode',
   'nav:undo',
+  'ann:state',
+  'ann:create',
+  'ann:update',
+  'ann:trash',
+  'ann:restore',
+  'ann:undo',
+  'ann:link',
+  'ann:copy',
+  'ann:lineage',
   'nav:createAnchor',
   'nav:updateAnchor',
   'nav:trashAnchor',

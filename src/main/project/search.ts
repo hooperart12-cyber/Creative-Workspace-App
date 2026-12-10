@@ -138,6 +138,16 @@ export class SearchRepository {
         UNION ALL
         SELECT 'folder', f.id, NULL, NULL, f.name, NULL, NULL, NULL, NULL, f.id, 'folder', f.id, 0, NULL
         FROM folders f WHERE f.deleted_at IS NULL
+        UNION ALL
+        SELECT 'annotation', an.id, NULL, NULL,
+          CASE WHEN trim(an.label) != '' THEN an.label ELSE 'Mark' END,
+          NULL, NULL,
+          CASE WHEN an.owner_kind = 'appearance' THEN an.owner_id ELSE NULL END,
+          CASE WHEN an.owner_kind = 'appearance' THEN o.board_id ELSE NULL END,
+          NULL, 'annotation', an.id, 0, NULL
+        FROM annotations an
+        LEFT JOIN board_objects o ON an.owner_kind = 'appearance' AND o.id = an.owner_id
+        WHERE an.deleted_at IS NULL
       )
       ${textParts.length ? sql`, text_hits AS (${sql.join(textParts, sql` UNION `)})` : sql``}
       SELECT DISTINCT kind, source_id, asset_id, page, title, mime, entry_id, object_id, board_id,
@@ -314,6 +324,13 @@ export class SearchRepository {
     this.db.run(sql`DELETE FROM search_documents`)
     this.db.run(sql`
       INSERT INTO search_documents (kind, source_id, title, body)
+      SELECT 'annotation', id,
+        COALESCE(NULLIF(trim(label), ''), 'Mark'),
+        text
+      FROM annotations WHERE deleted_at IS NULL
+    `)
+    this.db.run(sql`
+      INSERT INTO search_documents (kind, source_id, title, body)
       SELECT 'board', id, title, title FROM boards WHERE deleted_at IS NULL
     `)
     this.db.run(sql`
@@ -487,7 +504,8 @@ export class SearchRepository {
       row.kind === 'slide' ||
       row.kind === 'connection' ||
       row.kind === 'link' ||
-      row.kind === 'comment'
+      row.kind === 'comment' ||
+      row.kind === 'annotation'
     ) {
       return row.board_id ? this.boardPath(row.board_id) : 'Board'
     }

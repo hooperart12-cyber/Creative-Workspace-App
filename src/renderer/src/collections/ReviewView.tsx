@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { assetUrl } from '@shared/assets'
 import { cropInset, zoomAt } from '@shared/reader'
+import { OwnerMarks } from '../canvas/OwnerMarks'
 import { reportError, useProjectStore } from '../store/projectStore'
+import { useCanvasStore } from '../store/canvasStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 
 type Version = {
@@ -210,20 +212,32 @@ function Pane({
         <button type="button" className={chip} onClick={onDisplay} disabled={!version}>
           Set as displayed
         </button>
+        <button
+          type="button"
+          className={chip}
+          onClick={() =>
+            useCanvasStore.setState((state) => ({ showAnnotations: !state.showAnnotations }))
+          }
+        >
+          Show annotations
+        </button>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center p-4">
         {version?.sha256 && projectId && !version.missing ? (
-          <img
-            alt={version.name || 'Artwork'}
-            src={assetUrl(projectId, version.sha256, 'original')}
+          <div
+            className="relative"
             style={{
-              maxWidth: '100%',
-              maxHeight: '100%',
-              objectFit: 'contain',
               transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.zoom})`,
               clipPath: clip ?? undefined
             }}
-          />
+          >
+            <img
+              alt={version.name || 'Artwork'}
+              src={assetUrl(projectId, version.sha256, 'original')}
+              style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+            />
+            <OwnerMarks owner={{ kind: 'page_version', versionId: version.id }} />
+          </div>
         ) : (
           <p className="text-sm text-white/70">{version ? 'Missing artwork' : 'No version'}</p>
         )}

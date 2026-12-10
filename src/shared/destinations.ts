@@ -15,6 +15,13 @@ export type Destination =
   | { kind: 'anchor'; anchorId: string; boardId?: string; title?: string }
   | { kind: 'toc'; tocId: string; title?: string }
   | { kind: 'heading'; boardId: string; objectId: string; headingId: string; title?: string }
+  | {
+      kind: 'annotation'
+      annotationId: string
+      ownerKind: 'appearance' | 'slide' | 'page_version'
+      ownerId: string
+      title?: string
+    }
 
 const KINDS = new Set([
   'board',
@@ -28,7 +35,8 @@ const KINDS = new Set([
   'page',
   'anchor',
   'toc',
-  'heading'
+  'heading',
+  'annotation'
 ])
 
 const id = (value: unknown): string | null =>
@@ -80,6 +88,25 @@ export function parseDestination(value: unknown): Destination | null {
   if (raw.kind === 'toc') {
     const tocId = id(raw.tocId)
     return tocId ? { kind: 'toc', tocId, ...(title ? { title } : {}) } : null
+  }
+  if (raw.kind === 'annotation') {
+    const annotationId = id(raw.annotationId)
+    const ownerId = id(raw.ownerId)
+    const ownerKind = raw.ownerKind
+    if (
+      !annotationId ||
+      !ownerId ||
+      (ownerKind !== 'appearance' && ownerKind !== 'slide' && ownerKind !== 'page_version')
+    ) {
+      return null
+    }
+    return {
+      kind: 'annotation',
+      annotationId,
+      ownerKind,
+      ownerId,
+      ...(title ? { title } : {})
+    }
   }
   if (raw.kind === 'heading') {
     const boardId = id(raw.boardId)
@@ -135,6 +162,7 @@ export function destinationIds(destination: Destination): string[] {
   if (destination.kind === 'toc') return [destination.tocId]
   if (destination.kind === 'heading')
     return [destination.boardId, destination.objectId, destination.headingId]
+  if (destination.kind === 'annotation') return [destination.annotationId, destination.ownerId]
   if (destination.kind === 'collection') return [destination.collectionId]
   if (destination.kind === 'page') return [destination.collectionId, destination.pageId]
   if (destination.kind === 'board' || destination.kind === 'camera') return [destination.boardId]
@@ -177,6 +205,12 @@ export function remapDestination(
     const pageId = mapId(destination.pageId)
     if (!collectionId || !pageId) return null
     return { ...destination, collectionId, pageId }
+  }
+  if (destination.kind === 'annotation') {
+    const annotationId = mapId(destination.annotationId)
+    const ownerId = mapId(destination.ownerId)
+    if (!annotationId || !ownerId) return null
+    return { ...destination, annotationId, ownerId }
   }
   const boardId = mapId(destination.boardId)
   if (!boardId) return null
@@ -302,6 +336,8 @@ export function destinationHref(destination: Destination): string {
   if (destination.kind === 'toc') return `cw://toc/${destination.tocId}`
   if (destination.kind === 'heading')
     return `cw://heading/${destination.boardId}/${destination.objectId}/${encodeURIComponent(destination.headingId)}`
+  if (destination.kind === 'annotation')
+    return `cw://annotation/${destination.ownerKind}/${destination.ownerId}/${destination.annotationId}`
   if (destination.kind === 'collection') return `cw://collection/${destination.collectionId}`
   if (destination.kind === 'page')
     return `cw://page/${destination.collectionId}/${destination.pageId}`
@@ -331,6 +367,13 @@ export function destinationFromHref(href: string): Destination | null {
   if (host === 'anchor' && parts[0])
     return parseDestination({ kind: 'anchor', anchorId: parts[0], boardId: parts[1] })
   if (host === 'toc' && parts[0]) return parseDestination({ kind: 'toc', tocId: parts[0] })
+  if (host === 'annotation' && parts.length >= 3)
+    return parseDestination({
+      kind: 'annotation',
+      ownerKind: parts[0],
+      ownerId: parts[1],
+      annotationId: parts[2]
+    })
   if (host === 'heading' && parts.length >= 3)
     return parseDestination({
       kind: 'heading',

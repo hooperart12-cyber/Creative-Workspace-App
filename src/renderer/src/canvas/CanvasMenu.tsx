@@ -380,9 +380,29 @@ function MenuItems() {
         </>
       )}
       {single?.type === 'image' && (
-        <Item onSelect={() => useCanvasStore.getState().setCropTarget({ objectId: single.id })}>
-          Crop
-        </Item>
+        <>
+          <Item
+            onSelect={() =>
+              useCanvasStore.setState({
+                annotateObjectId: single.id,
+                showAnnotations: true,
+                annotationTool: 'rectangle'
+              })
+            }
+          >
+            Annotate
+          </Item>
+          <Item
+            onSelect={() =>
+              useCanvasStore.setState((state) => ({ showAnnotations: !state.showAnnotations }))
+            }
+          >
+            {useCanvasStore.getState().showAnnotations ? 'Hide annotations' : 'Show annotations'}
+          </Item>
+          <Item onSelect={() => useCanvasStore.getState().setCropTarget({ objectId: single.id })}>
+            Crop
+          </Item>
+        </>
       )}
       {unlockedImages.length >= 2 && (
         <>
