@@ -29,7 +29,7 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 | D21 | Tested | A recovery point restores the same annotation id and text. Review already labels a missing version. |
 | D22 | Partial | A stale undo is rejected in a unit test. Playwright opens a second window and checks that each window keeps its own Show annotations flag. The two windows do not submit a conflicting edit. |
 | D23 | Partial | Search indexes annotation text, including a linked thread body. A tag on a mark stays off the asset and a second card. An appearance destination opens that card. A slide or page-version destination still reports that the mark is unavailable. |
-| D24 | Partial | Freehand length and non-finite points are rejected. Creating 1,000 marks stays under 20 seconds in the repository test. The navigator mounts 40 rows. Canvas frame time for 1,000 drawn marks was not measured. |
+| D24 | Partial | Freehand length and non-finite points are rejected. Creating 1,000 marks stayed under 20 seconds locally. The first Windows CI run stopped that test at the 5 second default, so the test timeout is 30 seconds and the budget stays 20. The navigator mounts 40 rows. Canvas frame time for 1,000 drawn marks was not measured. |
 
 ## Acceptance
 
@@ -62,7 +62,7 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 | A56, A57 | Partial | Conflict text is tested. Two windows do not submit a conflicting edit in Playwright. |
 | A58–A61 | Partial | Backups include the annotation rows through the existing project snapshot. The restore test checks one mark. |
 | A62 | Partial | Local typecheck, lint, format, 329 unit tests, and 49 Playwright tests passed, including three annotation tests. The production build is the one Playwright launches. CI for this commit is separate. |
-| A63 | Partial | CI for `96c2f54` passed the Windows check, including Playwright. The macOS runner was not acquired, so that job was cancelled and the Windows installer did not run. The installer has not been installed. |
+| A63 | Partial | CI for `96c2f54` passed Windows and cancelled macOS before a runner was acquired, so the installer did not run. CI for `80880b4` passed macOS, including Playwright, and failed Windows on the 1,000-mark test timeout. The installer has not been installed. |
 | A64 | Implemented | PR #16 targets `feat/m10-linked-navigation`. PRs #11–#15 were still open and unchanged. |
 | A65 | Not started | TESTING.md 11.1–11.8 and the older hand-checks are not done. |
 
