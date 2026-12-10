@@ -62,7 +62,7 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 | A56, A57 | Tested | Playwright rejects a stale write from the second window and keeps the newer text. |
 | A58–A61 | Partial | Backups include the annotation rows through the existing project snapshot. The restore test checks one mark. |
 | A62 | Tested | Local typecheck, lint, format, 330 unit tests, and 59 Playwright tests passed. The production build is the one Playwright launches. |
-| A63 | Partial | `96c2f54` passed Windows and cancelled macOS before a runner was acquired. `80880b4` passed macOS and failed Windows on the 1,000-mark timeout. `79cca7e` passed Windows and cancelled macOS the same way. `84299ed` acquired both runners: Windows `npm test` failed because the insert took 26 seconds and two project tests hit the 5 second default, and macOS Playwright failed the existing sidebar folder drag. The installer was skipped. It has not been installed. |
+| A63 | Tested | Run `48621644478` on `4b8d3ce` passed Windows, macOS, and the Windows installer. The installer follows `check-windows` only. The `windows-installer` artifact is not expired (through 2026-12-24) and contains `Creative Workspace-Setup-0.1.0.exe` (155,968,223 bytes, MZ header). That file was not installed. Earlier runs that cancelled macOS for runner capacity are not counted as test failures. |
 | A64 | Implemented | PR #16 targets `feat/m10-linked-navigation`. PRs #11–#15 were still open and unchanged. |
 | A65 | Not started | TESTING.md 11.1–11.8 and the older hand-checks are not done. |
 
@@ -74,4 +74,4 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 - A board package thread that points outside the package keeps its old id and is not listed as unresolved.
 - PDF export uses the flattened page images. The pixel test reads the PNG, not a decoded PDF.
 - Windows hand tests 11.1–11.8, and the M8–M10 hand-checks.
-- GitHub Actions for this commit, including a downloadable Windows installer. The installer has not been installed.
+- The Windows installer artifact is available and has not been installed. This CI split does not close the feature gaps above.

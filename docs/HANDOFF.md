@@ -140,7 +140,7 @@ RULES:
 
 **Next steps**
 1. Hand-check TESTING.md M11 rows 11.1–11.8, and leave M10 rows 10.1–10.8, M9 rows 9.1–9.14, and M8 rows 8.14–8.21 unchecked until someone does them.
-2. The remaining M11 gaps are arrow-key move and resize, a rotated-card check, Review comparison modes with marks, and the Windows hand tests. Do not start M12.
+2. The remaining M11 gaps are arrow-key move and resize, a rotated-card check, Review comparison modes with marks, and the Windows hand tests. The Windows installer artifact from run `48621644478` has not been installed. Do not start M12.
 3. Leave M6, M7, M8, M9, and M10 unmerged. Do not retarget PR #11, #12, #13, #14, or #15.
 
 **Known issues / open questions**
