@@ -60,4 +60,6 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 | A56, A57 | Partial | Conflict text is tested. Two windows are not. |
 | A58–A61 | Not started | |
 | A62 | Partial | Typecheck, lint, 320 unit tests, one Playwright annotation test, and the production build passed locally. The full Playwright suite and CI are not recorded yet. |
-| A63–A65 | Not started | No installer run. Manual rows are open. PRs #11–#15 were not retargeted. |
+| A63 | Not started | CI has not been recorded for this branch. The installer has not been installed. |
+| A64 | Implemented | PR #16 targets `feat/m10-linked-navigation`. PRs #11–#15 were still open and unchanged. |
+| A65 | Not started | TESTING.md 11.1–11.8 and the older hand-checks are not done. |

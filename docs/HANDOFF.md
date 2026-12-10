@@ -133,7 +133,7 @@ RULES:
 - `NavigationRepository` (`src/main/project/navigation.ts`) and `src/shared/navigation.ts`. The sidebar Navigation section, contents cards (`type: 'toc'`), and anchor navigation are in the app. A new window receives its own destination. Pins open the original. Preview is only the existing image, PDF, or stack viewer. A board package can carry that board's anchors. It does not carry the master list or pins.
 
 **In progress (M11, ADR-023)**
-- Branch `feat/m11-artwork-annotations`, from the current `feat/m10-linked-navigation` tip. Its pull request targets that branch. Not merged.
+- Branch `feat/m11-artwork-annotations`, from `feat/m10-linked-navigation` `bad51c4`. [PR #16](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/16) targets that branch. Not merged.
 - Migration `0010_artwork_annotations` adds annotation layers, marks, thread links, and optional parent notes on slides and page versions.
 - A canvas image card has Annotate in its menu. The toolbar floats beside that card. Marks are hidden until Annotate or Show annotations. Stack and Review can show the marks for the selected slide or version.
 - Status of D01–D24 and A01–A65 is in `docs/M11_IMPLEMENTATION_TRACKER.md`. Rows 11.1–11.8 in TESTING.md are not done. M8, M9, and M10 hand-checks stay open.
