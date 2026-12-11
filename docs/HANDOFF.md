@@ -140,7 +140,7 @@ RULES:
 
 **Next steps**
 1. Hand-check TESTING.md M11 rows 11.1–11.8, and leave M10 rows 10.1–10.8, M9 rows 9.1–9.14, and M8 rows 8.14–8.21 unchecked until someone does them.
-2. Keyboard move and resize, rotated cards, Review and stack comparisons, and unresolved package threads are covered by automated tests. The Windows hand tests are deferred. The installer from run `48621644478` (`4b8d3ce`) has not been installed and does not include that later work. Do not start M12.
+2. Keyboard move and resize, rotated cards, Review and stack comparisons, and unresolved package threads are covered by automated tests. The Windows hand tests are deferred. The installer from run `48720679869` (`1647645`) has not been installed. Do not start M12.
 3. Leave M6, M7, M8, M9, and M10 unmerged. Do not retarget PR #11, #12, #13, #14, or #15.
 
 **Known issues / open questions**

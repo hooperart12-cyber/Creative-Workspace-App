@@ -62,11 +62,11 @@ Branch `feat/m11-artwork-annotations`. Base `feat/m10-linked-navigation`. Status
 | A56, A57 | Tested | Playwright rejects a stale write from the second window and keeps the newer text. |
 | A58–A61 | Tested | A recovery point restores two marks by the same ids, the Ink layer, and the linked comment thread. |
 | A62 | Tested | Local typecheck, lint, format, 332 unit tests, and 63 Playwright tests passed. The production build is the one Playwright launches. The thousand-mark ceilings stay 45 seconds for the insert and 5 seconds for the paint. |
-| A63 | Partial | Run `48621644478` on `4b8d3ce` passed Windows, macOS, and the Windows installer. The `windows-installer` artifact is not expired (through 2026-12-24) and contains `Creative Workspace-Setup-0.1.0.exe` (155,968,223 bytes, MZ header). That file was not installed, and it does not include the keyboard, rotation, comparison, and package work after that commit. |
+| A63 | Tested | Run `48720679869` on `1647645` passed Windows checks, macOS checks, and the Windows installer. The `windows-installer` artifact is not expired (through 2026-12-25) and contains `Creative Workspace-Setup-0.1.0.exe` (155,967,610 bytes, MZ header). That file was not installed. Earlier installers from `4b8d3ce` and `96bbd2f` were also not installed. |
 | A64 | Implemented | PR #16 targets `feat/m10-linked-navigation`. PRs #11–#15 were still open and unchanged. |
 | A65 | Not started | TESTING.md 11.1–11.8 and the older hand-checks are not done. |
 
 ## Still open
 
 - Windows hand tests 11.1–11.8, and the M8–M10 hand-checks. They are deferred and stay unchecked.
-- The Windows installer from run `48621644478` has not been installed. It was built from `4b8d3ce`, before the keyboard, rotated-card, comparison, and package-reference work. A newer Actions run has to produce the installer for this commit.
+- The Windows installer from run `48720679869` has not been installed. Automated checks are not a hands-on installation.
