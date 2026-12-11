@@ -15,8 +15,10 @@ import {
   letterboxPoint,
   nudge,
   parseGeometry,
+  resizeGeometry,
   sourceToCard
 } from '@shared/annotations'
+import { defaultComment } from '@shared/comments'
 import { assets, collections, stackSlides } from '../db/schema'
 import { eq } from 'drizzle-orm'
 
@@ -56,6 +58,37 @@ describe('annotation geometry', () => {
         ]
       })
     ).toBeNull()
+  })
+
+  it('puts a rotated non-square card back on the same artwork point', () => {
+    const card = { width: 180, height: 80 }
+    const image = { width: 320, height: 100 }
+    const local = cardPointToSource(90, 20, card, image, null)
+    expect(local).toEqual({ u: 0.5, v: 0.25 })
+    const rad = (40 * Math.PI) / 180
+    const world = {
+      x: 90 * Math.cos(rad) - 20 * Math.sin(rad),
+      y: 90 * Math.sin(rad) + 20 * Math.cos(rad)
+    }
+    const back = cardPointToSource(
+      world.x * Math.cos(rad) + world.y * Math.sin(rad),
+      -world.x * Math.sin(rad) + world.y * Math.cos(rad),
+      card,
+      image,
+      null
+    )
+    expect(back?.u).toBeCloseTo(0.5)
+    expect(back?.v).toBeCloseTo(0.25)
+    expect(sourceToCard(0.95, 0.95, card, image, { x: 0, y: 0, w: 40, h: 20 })).toBeNull()
+    expect(
+      resizeGeometry({ x: 0.1, y: 0.2, w: 0.2, h: 0.3, rotation: 4 }, 0.05, -0.05)
+    ).toMatchObject({
+      x: 0.1,
+      y: 0.2,
+      w: 0.25,
+      h: 0.25,
+      rotation: 4
+    })
   })
 
   it('ignores a click on the empty margin of a letterboxed picture', () => {
@@ -251,6 +284,21 @@ describe('annotation records', () => {
       geometry: { x: 0.1, y: 0.1, w: 0.4, h: 0.2, rotation: 0 },
       text: 'Keep this note'
     })
+    const ink = project.annotations.addLayer({ kind: 'appearance', objectId }, 'Ink')
+    const second = project.annotations.create({
+      owner: { kind: 'appearance', objectId },
+      layerId: ink.id,
+      type: 'rectangle',
+      geometry: { x: 0.5, y: 0.5, w: 0.1, h: 0.1, rotation: 0 },
+      text: 'Second'
+    })
+    const thread = project.relations.createComment(
+      project.mainBoardId,
+      { x: 4, y: 4 },
+      defaultComment({ x: 4, y: 4 }),
+      'Linked note'
+    )
+    project.annotations.linkThread(created.id, 'm8_comment', thread.id)
     const vault = join(dir, 'vault')
     const manifest = await createRecoveryPoint({
       sqlite: project.connection,
@@ -270,9 +318,15 @@ describe('annotation records', () => {
       vaultFor: () => join(dir, 'vault-2')
     })
     const copy = await Project.open(restored.path, migrations)
-    const marks = copy.annotations.state({ kind: 'appearance', objectId: objectId! }).marks
-    expect(marks.map((mark) => mark.id)).toContain(created.id)
-    expect(marks.find((mark) => mark.id === created.id)?.text).toBe('Keep this note')
+    const state = copy.annotations.state({ kind: 'appearance', objectId: objectId! })
+    expect(state.marks.map((mark) => mark.id)).toEqual(
+      expect.arrayContaining([created.id, second.id])
+    )
+    expect(state.marks.find((mark) => mark.id === created.id)?.text).toBe('Keep this note')
+    expect(state.layers.map((layer) => layer.name)).toContain('Ink')
+    expect(state.threads).toEqual([
+      expect.objectContaining({ annotationId: created.id, threadId: thread.id, available: true })
+    ])
     copy.close()
   })
 

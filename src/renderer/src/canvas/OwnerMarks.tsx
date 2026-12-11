@@ -62,6 +62,7 @@ export function OwnerMarks({
   return (
     <svg
       data-testid="owner-marks"
+      data-owner={id}
       className="pointer-events-none absolute inset-0 h-full w-full"
       viewBox="0 0 1 1"
       preserveAspectRatio="none"

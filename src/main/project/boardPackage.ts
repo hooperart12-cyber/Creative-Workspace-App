@@ -23,6 +23,7 @@ import {
   commentMessages,
   linkPreviews,
   navAnchors,
+  pageComments,
   stackSlides,
   taggings,
   tags
@@ -270,7 +271,7 @@ export async function importBoardPackage(input: {
   project: Project
   zipPath: string
   parentBoardId: string
-}): Promise<{ boardId: string }> {
+}): Promise<{ boardId: string; unresolved: string[] }> {
   const parent = input.project.db
     .select({ id: boards.id })
     .from(boards)
@@ -284,10 +285,20 @@ export async function importBoardPackage(input: {
     await extractZip(input.zipPath, partial)
     const document = await readPackage(partial)
     const staged = await stageAssets(input.project, partial, document.assets, copied)
+    const unresolved: string[] = []
     const boardId = input.project.db.transaction((tx) =>
-      insertBoard(tx, input.project.path, document, staged, input.parentBoardId, partial, copied)
+      insertBoard(
+        tx,
+        input.project.path,
+        document,
+        staged,
+        input.parentBoardId,
+        partial,
+        copied,
+        unresolved
+      )
     )
-    return { boardId }
+    return { boardId, unresolved }
   } catch (error) {
     for (const file of copied) await rm(file, { force: true })
     throw error
@@ -692,7 +703,8 @@ function insertBoard(
   staged: StagedAsset[],
   parentBoardId: string,
   root: string,
-  copied: string[]
+  copied: string[],
+  unresolved: string[]
 ): string {
   const now = new Date()
   const boardId = randomUUID()
@@ -930,11 +942,37 @@ function insertBoard(
       })
       .run()
   }
-  placeAnnotations(tx, document, ids)
+  placeAnnotations(tx, document, ids, unresolved)
   return boardId
 }
 
-function placeAnnotations(tx: ProjectDb, document: BoardDocument, ids: Map<string, string>): void {
+function threadIsPresent(tx: ProjectDb, kind: string, threadId: string): boolean {
+  if (kind === 'm9_page_comment') {
+    return !!tx
+      .select({ id: pageComments.id })
+      .from(pageComments)
+      .where(and(eq(pageComments.id, threadId), isNull(pageComments.deletedAt)))
+      .get()
+  }
+  return !!tx
+    .select({ id: boardObjects.id })
+    .from(boardObjects)
+    .where(
+      and(
+        eq(boardObjects.id, threadId),
+        eq(boardObjects.type, 'comment'),
+        isNull(boardObjects.deletedAt)
+      )
+    )
+    .get()
+}
+
+function placeAnnotations(
+  tx: ProjectDb,
+  document: BoardDocument,
+  ids: Map<string, string>,
+  unresolved: string[]
+): void {
   if (!document.includeAnnotations || !document.annotations?.length) return
   const now = new Date()
   const layerIds = new Map<string, string>()
@@ -982,7 +1020,11 @@ function placeAnnotations(tx: ProjectDb, document: BoardDocument, ids: Map<strin
   for (const link of document.threadLinks ?? []) {
     const annotationId = markIds.get(link.annotationId)
     if (!annotationId) continue
-    const threadId = ids.get(link.threadId) ?? link.threadId
+    const mapped = ids.get(link.threadId)
+    const threadId = mapped ?? link.threadId
+    if (!mapped && !threadIsPresent(tx, link.threadKind, threadId)) {
+      unresolved.push('A mark links to a comment that is not in this package.')
+    }
     tx.insert(annotationThreadLinks)
       .values({
         id: randomUUID(),

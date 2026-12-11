@@ -85,9 +85,10 @@ export function ProjectView({ project }: { project: ProjectSummary }) {
       if (useCanvasStore.getState().pdfReaderId || pdfFromHash()) return
       if (useCanvasStore.getState().fileDetailsId) return
       if (isEditingNote()) return
-      if (e.altKey && e.key === 'ArrowLeft') void goBack()
-      else if (e.altKey && e.key === 'ArrowRight') void goForward()
-      else if (e.altKey && e.key === 'ArrowUp') void goUp()
+      const markSelected = useCanvasStore.getState().annotationSelectedIds.length > 0
+      if (e.altKey && e.key === 'ArrowLeft' && !markSelected) void goBack()
+      else if (e.altKey && e.key === 'ArrowRight' && !markSelected) void goForward()
+      else if (e.altKey && e.key === 'ArrowUp' && !markSelected) void goUp()
       else if ((e.ctrlKey || e.metaKey) && e.key === '\\') toggleSidebar()
       else return
       e.preventDefault()

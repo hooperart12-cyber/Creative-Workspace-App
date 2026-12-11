@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { cropOf } from '@shared/crop'
 import {
+  KEYBOARD_STEP,
+  KEYBOARD_STEP_LARGE,
   markIntersectsCrop,
+  nudge,
   ownerKey,
+  resizeGeometry,
   type AnnotationOwner,
   type AnnotationRecord,
   type AnnotationState,
@@ -59,7 +63,52 @@ export function AnnotationToolbar() {
     if (!objectId) return
     const onKey = (event: KeyboardEvent) => {
       const target = event.target
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return
+      }
+      // Arrow moves the selection in image fractions, so a rotated card stays on the artwork.
+      // Shift uses a larger step. Alt resizes. A text field above is left alone.
+      if (
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        (event.key === 'ArrowLeft' ||
+          event.key === 'ArrowRight' ||
+          event.key === 'ArrowUp' ||
+          event.key === 'ArrowDown') &&
+        useCanvasStore.getState().annotationSelectedIds.length > 0
+      ) {
+        event.preventDefault()
+        const step = event.shiftKey ? KEYBOARD_STEP_LARGE : KEYBOARD_STEP
+        const du = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
+        const dv = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
+        const resize = event.altKey
+        const ids = useCanvasStore.getState().annotationSelectedIds
+        void window.api
+          .invoke('ann:state', { kind: 'appearance', objectId })
+          .then((state) => {
+            const items = state.marks
+              .filter((mark) => ids.includes(mark.id))
+              .map((mark) => ({
+                id: mark.id,
+                revision: mark.revision,
+                geometry: resize
+                  ? resizeGeometry(mark.geometry, du, dv)
+                  : nudge(mark.geometry, du, dv)
+              }))
+            if (items.length === 0) return null
+            return window.api.invoke('ann:transform', items)
+          })
+          .then((result) => {
+            if (!result) return
+            useCanvasStore.setState({ annotationUndo: result.undos.at(-1) ?? null })
+            bump()
+          })
+      }
       if (event.key === 'Escape') {
         useCanvasStore.setState({
           annotateObjectId: null,

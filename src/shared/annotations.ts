@@ -296,6 +296,10 @@ export function markIntersectsCrop(
   return corners.some(([u, v]) => pointInCrop(u!, v!, image, crop))
 }
 
+/** Arrow keys move by this fraction of the full image. Shift uses the larger step. */
+export const KEYBOARD_STEP = 0.01
+export const KEYBOARD_STEP_LARGE = 0.05
+
 export function nudge(geometry: MarkGeometry, du: number, dv: number): MarkGeometry {
   if (isPath(geometry)) {
     return { points: geometry.points.map((point) => ({ u: point.u + du, v: point.v + dv })) }
@@ -309,6 +313,23 @@ export function nudge(geometry: MarkGeometry, du: number, dv: number): MarkGeome
     }
   }
   return { ...geometry, x: geometry.x + du, y: geometry.y + dv }
+}
+
+/** Alt+Arrow grows or shrinks the mark. The origin stays put. A line moves its end point. */
+export function resizeGeometry(geometry: MarkGeometry, du: number, dv: number): MarkGeometry {
+  if (isPath(geometry)) {
+    return {
+      points: geometry.points.map((point, index) =>
+        index === 0 ? point : { u: point.u + du, v: point.v + dv }
+      )
+    }
+  }
+  if (isLine(geometry)) return { ...geometry, x2: geometry.x2 + du, y2: geometry.y2 + dv }
+  return {
+    ...geometry,
+    w: Math.min(3, Math.max(0.01, geometry.w + du)),
+    h: Math.min(3, Math.max(0.01, geometry.h + dv))
+  }
 }
 
 export function withRotation(geometry: NormRect, rotation: number): NormRect {

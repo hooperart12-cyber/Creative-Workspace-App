@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { inflateSync } from 'node:zlib'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -404,8 +405,37 @@ describe('collection export', () => {
     expect(cleanPixel[1]).toBeGreaterThan(250)
     expect(markedPixel[1]).toBeLessThan(200)
     expect(createHash('sha256').update(readFileSync(stored)).digest('hex')).toBe(before)
+    const cleanPdf = join(dir, 'clean.pdf')
+    const markedPdf = join(dir, 'marked.pdf')
+    await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: cleanPdf,
+      format: 'pdf',
+      spread: 'page',
+      omitUnavailable: false
+    })
+    await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: markedPdf,
+      format: 'pdf',
+      spread: 'page',
+      omitUnavailable: false,
+      annotations: 'show'
+    })
+    expect(pdfRgb(readFileSync(cleanPdf))[1]).toBeGreaterThan(250)
+    expect(pdfRgb(readFileSync(markedPdf))[1]).toBeLessThan(200)
+    expect(createHash('sha256').update(readFileSync(stored)).digest('hex')).toBe(before)
   })
 })
+
+function pdfRgb(pdf: Buffer): Buffer {
+  const filter = pdf.indexOf('/FlateDecode')
+  const stream = pdf.indexOf('stream\n', filter)
+  const end = pdf.indexOf('\nendstream', stream)
+  return inflateSync(pdf.subarray(stream + 'stream\n'.length, end))
+}
 
 function zipWithNames(names: string[]): Buffer {
   const locals: Buffer[] = []

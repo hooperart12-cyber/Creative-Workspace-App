@@ -821,6 +821,465 @@ test('chooses a parent version without changing the displayed artwork', async ()
   expect(after).toBe(displayed)
 })
 
+test('moves and resizes a mark from the keyboard and undoes the resize', async () => {
+  const image = await placeImage('Keys', 'keys.png')
+  await t.page.evaluate(
+    (id) =>
+      window.api.invoke('ann:create', {
+        owner: { kind: 'appearance', objectId: id },
+        type: 'rectangle',
+        geometry: { x: 0.2, y: 0.3, w: 0.2, h: 0.2, rotation: 0 },
+        text: 'Key'
+      }),
+    image.id
+  )
+  await t.page.evaluate((id) => {
+    ;(
+      window as unknown as { __cw: { canvas: { setState: (patch: object) => void } } }
+    ).__cw.canvas.setState({
+      annotateObjectId: id,
+      showAnnotations: true,
+      annotationTool: 'select'
+    })
+  }, image.id)
+  await t.page.getByRole('button', { name: /Key · open/ }).click()
+  await t.page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await markGeometry(image.id)).x).toBeCloseTo(0.21, 2)
+  await t.page.keyboard.press('Shift+ArrowRight')
+  await expect.poll(async () => (await markGeometry(image.id)).x).toBeCloseTo(0.26, 2)
+  await t.page.keyboard.press('Alt+ArrowRight')
+  await expect.poll(async () => (await markGeometry(image.id)).w).toBeCloseTo(0.21, 2)
+  await t.page.keyboard.press('Control+z')
+  await expect.poll(async () => (await markGeometry(image.id)).w).toBeCloseTo(0.2, 2)
+  expect((await markGeometry(image.id)).x).toBeCloseTo(0.26, 2)
+  const parked = (await objects(t.page)).find((item) => item.id === image.id)
+  await t.page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await t.page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await markGeometry(image.id)).x).toBeCloseTo(0.27, 2)
+  const stayed = (await objects(t.page)).find((item) => item.id === image.id)
+  expect(stayed?.x).toBe(parked?.x)
+  expect(stayed?.y).toBe(parked?.y)
+})
+
+test('edits style, copies a mark, and reopens it', async () => {
+  const image = await placeImage('Style', 'style.png')
+  await t.page.evaluate(
+    (id) =>
+      window.api.invoke('ann:create', {
+        owner: { kind: 'appearance', objectId: id },
+        type: 'rectangle',
+        geometry: { x: 0.15, y: 0.15, w: 0.3, h: 0.2, rotation: 0 },
+        text: 'Styled'
+      }),
+    image.id
+  )
+  await t.page.evaluate((id) => {
+    ;(
+      window as unknown as { __cw: { canvas: { setState: (patch: object) => void } } }
+    ).__cw.canvas.setState({
+      annotateObjectId: id,
+      showAnnotations: true,
+      annotationTool: 'select'
+    })
+  }, image.id)
+  await t.page.getByRole('button', { name: /Styled · open/ }).click()
+  await t.page.getByRole('button', { name: 'Add fill' }).click()
+  await t.page.getByLabel('Stroke color').fill('#00aa00')
+  await t.page.getByLabel('Opacity').fill('0.5')
+  await t.page.getByLabel('Opacity').blur()
+  await t.page.getByLabel('Stroke width').fill('0.02')
+  await t.page.getByLabel('Stroke width').blur()
+  await t.page.getByLabel('Text size').fill('0.08')
+  await t.page.getByLabel('Text size').blur()
+  await t.page.getByLabel('Rotation').fill('15')
+  await t.page.getByLabel('Rotation').blur()
+  await expect
+    .poll(async () => {
+      const state = await t.page.evaluate(
+        (id) => window.api.invoke('ann:state', { kind: 'appearance', objectId: id }),
+        image.id
+      )
+      const mark = state.marks.find((item) => item.text === 'Styled')
+      const geometry = mark?.geometry
+      return {
+        style: mark?.style,
+        rotation: geometry && 'rotation' in geometry ? geometry.rotation : null
+      }
+    })
+    .toMatchObject({
+      style: { stroke: '#00aa00', fill: '#ffffff', opacity: 0.5, width: 0.02, fontSize: 0.08 },
+      rotation: 15
+    })
+  await t.page.keyboard.press('Control+c')
+  await t.page.keyboard.press('Control+v')
+  await expect.poll(async () => markCount(image.id)).toBe(2)
+  await t.page.getByRole('button', { name: 'Resolve' }).click()
+  await t.page.getByRole('button', { name: 'Reopen' }).click()
+  await expect
+    .poll(async () => {
+      const state = await t.page.evaluate(
+        (id) => window.api.invoke('ann:state', { kind: 'appearance', objectId: id }),
+        image.id
+      )
+      return state.marks.filter((mark) => mark.status === 'open').length
+    })
+    .toBe(2)
+})
+
+test('draws on a rotated card and restores the coordinates after reopening', async () => {
+  const image = await placeImage('Rotated', 'rotated.png')
+  const file = join(t.projectsDir, 'rotated.png')
+  const before = createHash('sha256').update(readFileSync(file)).digest('hex')
+  await t.page.evaluate(
+    (id) => window.api.invoke('objects:update', [{ id, rotation: 40 }]),
+    image.id
+  )
+  await expect
+    .poll(async () => (await objects(t.page)).find((item) => item.id === image.id)?.rotation)
+    .toBe(40)
+  const turned = (await objects(t.page)).find((item) => item.id === image.id)!
+  const start = await rotatedScreen(turned, 0.3, 0.3)
+  const end = await rotatedScreen(turned, 0.7, 0.6)
+  const spot = await toScreen(t.page, { x: turned.x + 8, y: turned.y + 8 })
+  await t.page.mouse.click(spot.x, spot.y, { button: 'right' })
+  await t.page.getByRole('menuitem', { name: 'Annotate', exact: true }).click()
+  await t.page.getByRole('button', { name: 'Rectangle', exact: true }).click()
+  await t.page.mouse.move(start.x, start.y)
+  await t.page.mouse.down()
+  await t.page.mouse.move(end.x, end.y, { steps: 4 })
+  await t.page.mouse.up()
+  await expect.poll(async () => markCount(image.id)).toBe(1)
+  const drawn = await markGeometry(image.id)
+  expect(drawn.x).toBeGreaterThan(0.15)
+  expect(drawn.x).toBeLessThan(0.5)
+  expect(drawn.y).toBeGreaterThan(0.15)
+  expect(drawn.y).toBeLessThan(0.5)
+  await t.page.getByRole('button', { name: 'Select', exact: true }).click()
+  const hit = await rotatedScreen(turned, drawn.x + drawn.w / 2, drawn.y + drawn.h / 2)
+  await t.page.mouse.click(hit.x, hit.y)
+  await expect
+    .poll(async () =>
+      t.page.evaluate(
+        () =>
+          (
+            window as unknown as {
+              __cw: { canvas: { getState: () => { annotationSelectedIds: string[] } } }
+            }
+          ).__cw.canvas.getState().annotationSelectedIds.length
+      )
+    )
+    .toBe(1)
+  const parked = (await objects(t.page)).find((item) => item.id === image.id)
+  await t.page.keyboard.press('ArrowRight')
+  await expect.poll(async () => (await markGeometry(image.id)).x).toBeGreaterThan(drawn.x)
+  await t.page.keyboard.press('Alt+ArrowDown')
+  await expect.poll(async () => (await markGeometry(image.id)).h).toBeGreaterThan(drawn.h)
+  const stayed = (await objects(t.page)).find((item) => item.id === image.id)
+  expect(stayed?.x).toBe(parked?.x)
+  expect(stayed?.y).toBe(parked?.y)
+  const revision = await t.page.evaluate((id) => {
+    const object = (
+      window as unknown as {
+        __cw: {
+          workspace: { getState: () => { board: { objects: { id: string; revision: number }[] } } }
+        }
+      }
+    ).__cw.workspace
+      .getState()
+      .board.objects.find((item) => item.id === id)
+    return object?.revision ?? 0
+  }, image.id)
+  await t.page.evaluate(
+    ({ id, expected }) =>
+      window.api.invoke('stacks:setImageCrop', id, { x: 0, y: 0, width: 20, height: 16 }, expected),
+    { id: image.id, expected: revision }
+  )
+  const saved = await markGeometry(image.id)
+  await t.page.getByRole('button', { name: 'Close project' }).click()
+  await t.page.getByRole('button', { name: /^Rotated/ }).click()
+  await t.page.getByTestId('canvas').waitFor()
+  await expect
+    .poll(async () => markGeometry(image.id))
+    .toMatchObject({
+      x: saved.x,
+      y: saved.y,
+      w: saved.w,
+      h: saved.h
+    })
+  expect(createHash('sha256').update(readFileSync(file)).digest('hex')).toBe(before)
+})
+
+test('keeps review and stack marks on the selected version', async () => {
+  test.setTimeout(60_000)
+  await createProject(t.page, t.projectsDir, 'Compare')
+  const leftFile = join(t.projectsDir, 'left.png')
+  const rightFile = join(t.projectsDir, 'right.png')
+  writeFileSync(
+    leftFile,
+    await sharp({ create: { width: 40, height: 24, channels: 3, background: 'red' } })
+      .png()
+      .toBuffer()
+  )
+  writeFileSync(
+    rightFile,
+    await sharp({ create: { width: 48, height: 32, channels: 3, background: 'blue' } })
+      .png()
+      .toBuffer()
+  )
+  const made = await t.page.evaluate(
+    async ({ left, right }) => {
+      const created = await window.api.invoke('collections:create', {
+        title: 'Compare',
+        placeholderCount: 1
+      })
+      const pageId = created.pageIds[0]
+      if (!pageId) throw new Error('The page was not created.')
+      const first = await window.api.invoke('collections:addVersion', pageId, left)
+      const second = await window.api.invoke('collections:addVersion', pageId, right)
+      await window.api.invoke('ann:create', {
+        owner: { kind: 'page_version', versionId: first.id },
+        type: 'rectangle',
+        geometry: { x: 0.1, y: 0.1, w: 0.2, h: 0.2, rotation: 0 },
+        text: 'Left mark'
+      })
+      await window.api.invoke('ann:create', {
+        owner: { kind: 'page_version', versionId: second.id },
+        type: 'rectangle',
+        geometry: { x: 0.6, y: 0.6, w: 0.2, h: 0.2, rotation: 0 },
+        text: 'Right mark'
+      })
+      return { collectionId: created.id, pageId, firstId: first.id, secondId: second.id }
+    },
+    { left: leftFile, right: rightFile }
+  )
+  const displayed = await t.page.evaluate(async (id) => {
+    const detail = await window.api.invoke('collections:detail', id)
+    return detail.pages[0]?.displayedVersionId ?? null
+  }, made.collectionId)
+  await t.page.evaluate(
+    ({ collectionId, pageId, versionId }) => {
+      ;(
+        window as unknown as {
+          __cw: {
+            workspace: {
+              getState: () => {
+                openReview: (collectionId: string, pageId: string, versionId: string) => void
+              }
+            }
+          }
+        }
+      ).__cw.workspace
+        .getState()
+        .openReview(collectionId, pageId, versionId)
+    },
+    { collectionId: made.collectionId, pageId: made.pageId, versionId: made.firstId }
+  )
+  await expect(t.page.locator('#artwork-review')).toBeVisible()
+  await t.page.getByRole('button', { name: 'Show annotations' }).click()
+  await expect(t.page.getByTestId('owner-marks')).toHaveAttribute('data-owner', made.firstId)
+  await t.page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect
+    .poll(() =>
+      t.page
+        .getByTestId('owner-marks')
+        .evaluate((node) => (node.parentElement as HTMLElement).style.transform)
+    )
+    .toContain('scale(1.1)')
+  await t.page.getByRole('button', { name: 'Side by side' }).click()
+  await expect(t.page.getByTestId('owner-marks')).toHaveCount(2)
+  const owners = await t.page
+    .getByTestId('owner-marks')
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-owner')))
+  expect(owners).toEqual(expect.arrayContaining([made.firstId, made.secondId]))
+  await t.page.getByRole('button', { name: 'A/B', exact: true }).click()
+  await t.page.getByRole('button', { name: 'B', exact: true }).click()
+  await expect(t.page.getByTestId('owner-marks')).toHaveCount(1)
+  await expect(t.page.getByTestId('owner-marks')).toHaveAttribute('data-owner', made.secondId)
+  const after = await t.page.evaluate(async (id) => {
+    const detail = await window.api.invoke('collections:detail', id)
+    return detail.pages[0]?.displayedVersionId ?? null
+  }, made.collectionId)
+  expect(after).toBe(displayed)
+
+  await t.page.evaluate(() => {
+    ;(
+      window as unknown as {
+        __cw: { workspace: { getState: () => { showCanvas: () => void } } }
+      }
+    ).__cw.workspace
+      .getState()
+      .showCanvas()
+  })
+  const boardId = await t.page.evaluate(
+    () =>
+      (
+        window as unknown as { __cw: { workspace: { getState: () => { board: { id: string } } } } }
+      ).__cw.workspace.getState().board.id
+  )
+  const stack = await t.page.evaluate(
+    async ({ id, left, right }) => {
+      const first = await window.api.invoke('assets:importFiles', [left])
+      const second = await window.api.invoke('assets:importFiles', [right])
+      const firstId = first.imported[0]?.id
+      const secondId = second.imported[0]?.id
+      if (!firstId || !secondId) throw new Error('The stack images were not imported.')
+      const madeStack = await window.api.invoke(
+        'stacks:createFromAssets',
+        id,
+        [firstId, secondId],
+        { x: 200, y: 160 }
+      )
+      return madeStack.stackId
+    },
+    { id: boardId, left: leftFile, right: rightFile }
+  )
+  await expect
+    .poll(async () => (await objects(t.page)).some((item) => item.id === stack))
+    .toBe(true)
+  await expect
+    .poll(async () =>
+      t.page.evaluate(() => {
+        const found = (
+          window as unknown as {
+            __cw: {
+              workspace: {
+                getState: () => { board: { objects: { slides?: { id: string }[] }[] } }
+              }
+            }
+          }
+        ).__cw.workspace
+          .getState()
+          .board.objects.find((item) => (item.slides?.length ?? 0) > 1)
+        return found?.slides?.length ?? 0
+      })
+    )
+    .toBe(2)
+  const slides = await t.page.evaluate(() => {
+    const found = (
+      window as unknown as {
+        __cw: {
+          workspace: {
+            getState: () => { board: { objects: { id: string; slides?: { id: string }[] }[] } }
+          }
+        }
+      }
+    ).__cw.workspace
+      .getState()
+      .board.objects.find((item) => item.slides && item.slides.length > 1)
+    return found?.slides?.map((slide) => slide.id) ?? []
+  })
+  await t.page.evaluate(
+    (slideId) =>
+      window.api.invoke('ann:create', {
+        owner: { kind: 'slide', slideId },
+        type: 'rectangle',
+        geometry: { x: 0.2, y: 0.2, w: 0.25, h: 0.25, rotation: 0 },
+        text: 'Slide A'
+      }),
+    slides[0]
+  )
+  await t.page.evaluate(
+    (slideId) =>
+      window.api.invoke('ann:create', {
+        owner: { kind: 'slide', slideId },
+        type: 'rectangle',
+        geometry: { x: 0.5, y: 0.5, w: 0.2, h: 0.2, rotation: 0 },
+        text: 'Slide B'
+      }),
+    slides[1]
+  )
+  await t.page.evaluate(
+    ({ objectId, slideId }) => {
+      ;(
+        window as unknown as {
+          __cw: {
+            canvas: {
+              getState: () => {
+                setStackViewer: (viewer: {
+                  objectId: string
+                  mode: 'focus'
+                  slideId: string
+                }) => void
+              }
+              setState: (patch: object) => void
+            }
+          }
+        }
+      ).__cw.canvas
+        .getState()
+        .setStackViewer({ objectId, mode: 'focus', slideId })
+      ;(
+        window as unknown as { __cw: { canvas: { setState: (patch: object) => void } } }
+      ).__cw.canvas.setState({ showAnnotations: true })
+    },
+    { objectId: stack, slideId: slides[0] }
+  )
+  await expect(t.page.getByTestId('stack-viewer-image')).toBeVisible()
+  await expect(t.page.getByTestId('owner-marks')).toHaveAttribute('data-owner', slides[0])
+  const zoom = await t.page.getByLabel('Zoom level').textContent()
+  await t.page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(t.page.getByLabel('Zoom level')).not.toHaveText(zoom ?? '')
+  await expect(t.page.getByTestId('owner-marks')).toHaveAttribute('data-owner', slides[0])
+  await t.page.evaluate((slideId) => {
+    ;(
+      window as unknown as {
+        __cw: {
+          canvas: {
+            getState: () => {
+              setStackViewer: (
+                viewer: { objectId: string; mode: 'focus'; slideId: string } | null
+              ) => void
+              stackViewer: { objectId: string; mode: 'focus'; slideId: string } | null
+            }
+          }
+        }
+      }
+    ).__cw.canvas
+      .getState()
+      .setStackViewer({
+        objectId: (
+          window as unknown as {
+            __cw: {
+              canvas: {
+                getState: () => { stackViewer: { objectId: string } | null }
+              }
+            }
+          }
+        ).__cw.canvas.getState().stackViewer!.objectId,
+        mode: 'focus',
+        slideId
+      })
+  }, slides[1])
+  await expect(t.page.getByTestId('owner-marks')).toHaveAttribute('data-owner', slides[1]!)
+})
+
+async function rotatedScreen(
+  image: {
+    x: number
+    y: number
+    width: number
+    height: number
+    rotation: number
+    asset?: { width: number | null; height: number | null } | null
+  },
+  u: number,
+  v: number
+) {
+  const local = sourceToCard(
+    u,
+    v,
+    { width: image.width, height: image.height },
+    { width: image.asset?.width ?? image.width, height: image.asset?.height ?? image.height },
+    null
+  )
+  if (!local) throw new Error('The point is outside the card.')
+  const rad = (image.rotation * Math.PI) / 180
+  return toScreen(t.page, {
+    x: image.x + local.x * Math.cos(rad) - local.y * Math.sin(rad),
+    y: image.y + local.x * Math.sin(rad) + local.y * Math.cos(rad)
+  })
+}
+
 async function placeImage(project: string, fileName: string) {
   await createProject(t.page, t.projectsDir, project)
   const bytes = await sharp({

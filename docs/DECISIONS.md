@@ -666,7 +666,7 @@ MyProject.cwproj/
 
 - The canvas tool is a floating toolbar on the selected image card. The board stays clean until Annotate or Show annotations. Reader stays clean.
 - Coordinates are fractions of the full image. A crop only clips what is drawn.
-- A mark may link to an existing board comment or page comment. It does not copy that thread.
+- A mark may link to an existing board comment or page comment. It does not copy that thread. Arrow keys move a selected mark by 1% of the image, Shift uses 5%, and Alt resizes. Those keys do nothing while a text field is focused, and they do not nudge the card or step through navigation. A package that links a mark to a comment it does not contain keeps that comment id and reports it as unresolved. It does not attach the mark to a different comment with the same words.
 - A new slide or page version does not receive marks until someone copies them.
 - Layers, names, and order are project data. Which layers a window shows is that window's own state.
 - Search, tags, and navigation gain an annotation target. A package includes marks only when asked.

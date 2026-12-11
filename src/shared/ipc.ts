@@ -626,7 +626,7 @@ export interface IpcRequests {
   }
   'board:importPackage': {
     args: [zipPath: string, parentBoardId: string]
-    result: { boardId: string }
+    result: { boardId: string; unresolved: string[] }
   }
   'board:writePicture': {
     args: [pngBase64: string, destination: string, format: 'png' | 'pdf']

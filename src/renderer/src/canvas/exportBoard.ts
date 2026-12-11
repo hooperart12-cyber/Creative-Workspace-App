@@ -9,7 +9,7 @@ import {
   type ExportCapture
 } from '@shared/boardExport'
 import { waitForShownImages } from './imageCache'
-import { reportError } from '../store/projectStore'
+import { reportError, showNotice } from '../store/projectStore'
 import { useCanvasStore } from '../store/canvasStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
 
@@ -93,6 +93,7 @@ export async function importPackage(): Promise<void> {
   if (!zipPath) return
   try {
     const saved = await window.api.invoke('board:importPackage', zipPath, parentBoardId)
+    if (saved.unresolved.length > 0) showNotice(saved.unresolved[0]!)
     await useWorkspaceStore.getState().refresh()
     await useWorkspaceStore.getState().openBoard(saved.boardId)
   } catch (error) {
