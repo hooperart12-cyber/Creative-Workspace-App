@@ -50,6 +50,8 @@ interface WorkspaceState {
   readerFocusId: string | null
   reviewCollectionId: string | null
   reviewPageId: string | null
+  /** Version to show in Artwork Review. It does not change the page's displayed version. */
+  reviewFocusVersionId: string | null
   overviewCollectionId: string | null
   /** Bumped when library rows should be read again (this window or another). */
   sidebarEpoch: number
@@ -97,7 +99,7 @@ interface WorkspaceState {
   showCanvas: () => void
   openPlanner: (collectionId: string, pageId?: string | null) => void
   openReader: (collectionId: string, pageId?: string | null) => void
-  openReview: (collectionId: string, pageId: string) => void
+  openReview: (collectionId: string, pageId: string, versionId?: string | null) => void
   openOverview: (collectionId: string) => void
   reloadLibrary: (append?: boolean) => Promise<void>
   reloadStorage: () => Promise<void>
@@ -198,6 +200,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
     readerFocusId: null,
     reviewCollectionId: null,
     reviewPageId: null,
+    reviewFocusVersionId: null,
     overviewCollectionId: null,
     sidebarEpoch: 0,
     sidebarFilter: '',
@@ -384,8 +387,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => {
       set({ surface: 'planner', plannerCollectionId: collectionId, plannerFocusId: pageId }),
     openReader: (collectionId, pageId = null) =>
       set({ surface: 'reader', readerCollectionId: collectionId, readerFocusId: pageId }),
-    openReview: (collectionId, pageId) =>
-      set({ surface: 'review', reviewCollectionId: collectionId, reviewPageId: pageId }),
+    openReview: (collectionId, pageId, versionId = null) =>
+      set({
+        surface: 'review',
+        reviewCollectionId: collectionId,
+        reviewPageId: pageId,
+        reviewFocusVersionId: versionId
+      }),
     openOverview: (collectionId) =>
       set({ surface: 'overview', overviewCollectionId: collectionId }),
     openSearch: () => set({ surface: 'search' }),

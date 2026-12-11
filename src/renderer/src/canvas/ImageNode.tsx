@@ -4,6 +4,7 @@ import { assetUrl, pickVariant } from '@shared/assets'
 import { cropFraction, cropOf, cropPixels } from '@shared/crop'
 import type { CanvasObject } from '@shared/types'
 import { useProjectStore } from '../store/projectStore'
+import { AnnotationMarks } from './AnnotationMarks'
 import { COLORS } from './BoardCardNode'
 import { useImage } from './imageCache'
 
@@ -118,6 +119,7 @@ export const ImageNode = memo(function ImageNode({ object, x, y, faded, zoom }: 
           )}
         </>
       )}
+      <AnnotationMarks object={object} />
       {object.locked && <Text text="🔒" x={width - 24} y={8} fontSize={13} listening={false} />}
     </Group>
   )

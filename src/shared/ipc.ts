@@ -11,6 +11,7 @@ import type {
   PageStatus,
   TemplateData
 } from './collections'
+import type { AnnotationState, AnnotationUndo, MarkType } from './annotations'
 import type { Destination } from './destinations'
 import type { NavState, NavUndo, PreparedTarget } from './navigation'
 import type { ImageCrop } from './crop'
@@ -329,6 +330,92 @@ export interface IpcRequests {
   }
   'nav:restoreNode': { args: [id: string]; result: void }
   'nav:undo': { args: [action: NavUndo]; result: void }
+  'ann:state': { args: [owner: unknown]; result: AnnotationState }
+  'ann:create': {
+    args: [
+      input: {
+        owner: unknown
+        type: MarkType
+        geometry: unknown
+        style?: unknown
+        text?: string
+        layerId?: string | null
+      }
+    ]
+    result: { id: string; revision: number; undo: AnnotationUndo }
+  }
+  'ann:update': {
+    args: [
+      id: string,
+      revision: number,
+      patch: {
+        geometry?: unknown
+        style?: unknown
+        text?: string
+        status?: 'open' | 'resolved'
+        layerId?: string
+        label?: string
+      }
+    ]
+    result: { revision: number; undo: AnnotationUndo }
+  }
+  'ann:trash': { args: [id: string, revision: number]; result: { undo: AnnotationUndo } }
+  'ann:restore': { args: [id: string]; result: void }
+  'ann:undo': { args: [action: AnnotationUndo]; result: void }
+  'ann:link': {
+    args: [annotationId: string, threadKind: 'm8_comment' | 'm9_page_comment', threadId: string]
+    result: { id: string }
+  }
+  'ann:copy': { args: [ids: string[], target: unknown]; result: { created: string[] } }
+  'ann:readLineage': {
+    args: [kind: 'slide' | 'page_version', id: string]
+    result: { parentId: string | null; notes: string }
+  }
+  'ann:lineage': {
+    args: [kind: 'slide' | 'page_version', id: string, parentId: string | null, notes: string]
+    result: void
+  }
+  'ann:transform': {
+    args: [items: { id: string; revision: number; geometry: unknown }[]]
+    result: { undos: AnnotationUndo[] }
+  }
+  'ann:duplicate': { args: [ids: string[]]; result: { created: string[] } }
+  'ann:addLayer': { args: [owner: unknown, name: string]; result: { id: string } }
+  'ann:renameLayer': {
+    args: [id: string, revision: number, name: string]
+    result: { revision: number }
+  }
+  'ann:reorderLayers': { args: [owner: unknown, ids: string[]]; result: void }
+  'ann:trashLayer': {
+    args: [id: string, revision: number, mode: 'move' | 'trash']
+    result: void
+  }
+  'ann:restoreLayer': { args: [id: string]; result: void }
+  'ann:locate': {
+    args: [annotationId: string]
+    result: {
+      kind: 'appearance' | 'slide' | 'page_version'
+      annotationId: string
+      boardId: string | null
+      objectId: string | null
+      slideId: string | null
+      collectionId: string | null
+      pageId: string | null
+      versionId: string | null
+    }
+  }
+  'ann:threads': {
+    args: [owner: unknown]
+    result: { id: string; kind: 'm8_comment' | 'm9_page_comment'; body: string }[]
+  }
+  'ann:messages': {
+    args: [kind: 'm8_comment' | 'm9_page_comment', threadId: string]
+    result: { available: boolean; messages: { body: string; createdAt: number }[] }
+  }
+  'ann:flatten': {
+    args: [owner: unknown, destination: string, layerIds: string[] | null]
+    result: void
+  }
   'nav:createAnchor': {
     args: [
       input: {
@@ -529,12 +616,17 @@ export interface IpcRequests {
   'project:exportZip': { args: [destination: string]; result: void }
   'project:importZip': { args: [zipPath: string, parentDir: string, name: string]; result: string }
   'board:exportPackage': {
-    args: [boardId: string, destination: string, includeComments: boolean]
+    args: [
+      boardId: string,
+      destination: string,
+      includeComments: boolean,
+      includeAnnotations?: boolean
+    ]
     result: void
   }
   'board:importPackage': {
     args: [zipPath: string, parentBoardId: string]
-    result: { boardId: string }
+    result: { boardId: string; unresolved: string[] }
   }
   'board:writePicture': {
     args: [pngBase64: string, destination: string, format: 'png' | 'pdf']
@@ -844,12 +936,18 @@ export interface IpcRequests {
       destination: string,
       format: ExportFormat,
       spread: ExportSpread,
-      omitUnavailable: boolean
+      omitUnavailable: boolean,
+      annotations?: 'hide' | 'show'
     ]
     result: { files: string[]; warnings: ExportWarning[] }
   }
   'collections:exportPackage': {
-    args: [collectionId: string, destination: string, includeComments: boolean]
+    args: [
+      collectionId: string,
+      destination: string,
+      includeComments: boolean,
+      includeAnnotations?: boolean
+    ]
     result: void
   }
   'collections:importPackage': {
@@ -1022,6 +1120,27 @@ export const IPC_CHANNELS = [
   'nav:trashNode',
   'nav:restoreNode',
   'nav:undo',
+  'ann:state',
+  'ann:create',
+  'ann:update',
+  'ann:trash',
+  'ann:restore',
+  'ann:undo',
+  'ann:link',
+  'ann:copy',
+  'ann:readLineage',
+  'ann:lineage',
+  'ann:transform',
+  'ann:duplicate',
+  'ann:addLayer',
+  'ann:renameLayer',
+  'ann:reorderLayers',
+  'ann:trashLayer',
+  'ann:restoreLayer',
+  'ann:locate',
+  'ann:threads',
+  'ann:messages',
+  'ann:flatten',
   'nav:createAnchor',
   'nav:updateAnchor',
   'nav:trashAnchor',

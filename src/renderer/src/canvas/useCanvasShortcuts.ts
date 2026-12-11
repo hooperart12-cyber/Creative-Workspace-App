@@ -224,6 +224,8 @@ export function useCanvasShortcuts(): void {
       }
       const arrow = arrows[e.key]
       if (arrow) {
+        // A selected mark owns the arrows, including Alt resize. The card stays put.
+        if (canvas.annotationSelectedIds.length > 0) return
         const step = e.shiftKey ? 10 : 1
         const movable = selected.filter((o) => !o.locked)
         if (movable.length) {

@@ -40,6 +40,7 @@ import {
   collectionPages,
   collections,
   masterToc,
+  annotations,
   navAnchors,
   navPins,
   pinGroups,
@@ -1166,6 +1167,14 @@ export class NavigationRepository {
     if (destination.kind === 'url') return true
     if (destination.kind === 'toc') return destination.tocId === this.ensure().id
     if (destination.kind === 'anchor') return this.resolveAnchor(destination.anchorId).ok
+    if (destination.kind === 'annotation') {
+      const row = this.db
+        .select({ id: annotations.id })
+        .from(annotations)
+        .where(and(eq(annotations.id, destination.annotationId), isNull(annotations.deletedAt)))
+        .get()
+      return !!row
+    }
     if (destination.kind === 'heading') {
       const object = this.liveObject(destination.objectId)
       if (!object || object.boardId !== destination.boardId) return false
@@ -1240,6 +1249,7 @@ export class NavigationRepository {
       if (!object || object.type !== 'text') return null
       return headingLabel(object.data, destination.headingId)
     }
+    if (destination.kind === 'annotation') return destination.title ?? 'Mark'
     if (destination.kind === 'url') return destination.href
     const object = this.db
       .select({ type: boardObjects.type, assetId: boardObjects.assetId })

@@ -131,6 +131,14 @@ export interface CollectionPackageDocument {
   pages: CollectionPackagePage[]
   nav: { pageId: string; kind: 'toc' | 'bookmark'; title: string }[]
   assets: { sha256: string; ext: string; originalName: string }[]
+  annotations?: {
+    versionId: string
+    type: string
+    geometry: unknown
+    style: unknown
+    text: string
+    status: string
+  }[]
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -197,6 +205,24 @@ export function validateCollectionPackage(
         return [{ pageId, kind, title: text(row.title, 200) }]
       })
     : []
+  const annotations = Array.isArray(raw.annotations)
+    ? raw.annotations.flatMap((item) => {
+        if (!item || typeof item !== 'object') return []
+        const row = item as Record<string, unknown>
+        const versionId = uuid(row.versionId)
+        if (!versionId || typeof row.type !== 'string') return []
+        return [
+          {
+            versionId,
+            type: row.type,
+            geometry: row.geometry,
+            style: row.style,
+            text: text(row.text, 2000),
+            status: row.status === 'resolved' ? 'resolved' : 'open'
+          }
+        ]
+      })
+    : undefined
   return {
     document: {
       format: COLLECTION_PACKAGE_FORMAT,
@@ -215,7 +241,8 @@ export function validateCollectionPackage(
       stages,
       pages,
       nav,
-      assets
+      assets,
+      ...(annotations ? { annotations } : {})
     }
   }
 }

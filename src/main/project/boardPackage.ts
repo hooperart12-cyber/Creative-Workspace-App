@@ -14,12 +14,16 @@ import { parseConnection, remapConnection, type ConnectionData } from '@shared/c
 import { parseDestination, remapDestination } from '@shared/destinations'
 import type { ProjectDb } from '../db/client'
 import {
+  annotationLayers,
+  annotationThreadLinks,
+  annotations,
   assets,
   boardObjects,
   boards,
   commentMessages,
   linkPreviews,
   navAnchors,
+  pageComments,
   stackSlides,
   taggings,
   tags
@@ -171,6 +175,27 @@ interface BoardDocument {
   tags: PackageTag[]
   taggings: PackageTagging[]
   assets: PackageAsset[]
+  includeAnnotations?: boolean
+  annotationLayers?: {
+    id: string
+    ownerKind: string
+    ownerId: string
+    name: string
+    position: number
+  }[]
+  annotations?: {
+    id: string
+    ownerKind: string
+    ownerId: string
+    layerId: string
+    type: string
+    geometry: unknown
+    style: unknown
+    text: string
+    status: string
+    label: string
+  }[]
+  threadLinks?: { annotationId: string; threadKind: string; threadId: string }[]
 }
 
 interface ManifestFile {
@@ -192,8 +217,14 @@ export async function exportBoardPackage(input: {
   boardId: string
   destination: string
   includeComments: boolean
+  includeAnnotations?: boolean
 }): Promise<void> {
-  const document = readBoard(input.project.db, input.boardId, input.includeComments)
+  const document = readBoard(
+    input.project.db,
+    input.boardId,
+    input.includeComments,
+    input.includeAnnotations ?? false
+  )
   const staging = `${input.destination}.${randomUUID()}.partial`
   const zip = new ZipFile()
   const files: ManifestFile[] = []
@@ -240,7 +271,7 @@ export async function importBoardPackage(input: {
   project: Project
   zipPath: string
   parentBoardId: string
-}): Promise<{ boardId: string }> {
+}): Promise<{ boardId: string; unresolved: string[] }> {
   const parent = input.project.db
     .select({ id: boards.id })
     .from(boards)
@@ -254,10 +285,20 @@ export async function importBoardPackage(input: {
     await extractZip(input.zipPath, partial)
     const document = await readPackage(partial)
     const staged = await stageAssets(input.project, partial, document.assets, copied)
+    const unresolved: string[] = []
     const boardId = input.project.db.transaction((tx) =>
-      insertBoard(tx, input.project.path, document, staged, input.parentBoardId, partial, copied)
+      insertBoard(
+        tx,
+        input.project.path,
+        document,
+        staged,
+        input.parentBoardId,
+        partial,
+        copied,
+        unresolved
+      )
     )
-    return { boardId }
+    return { boardId, unresolved }
   } catch (error) {
     for (const file of copied) await rm(file, { force: true })
     throw error
@@ -266,7 +307,12 @@ export async function importBoardPackage(input: {
   }
 }
 
-function readBoard(db: ProjectDb, boardId: string, includeComments: boolean): BoardDocument {
+function readBoard(
+  db: ProjectDb,
+  boardId: string,
+  includeComments: boolean,
+  includeAnnotations = false
+): BoardDocument {
   const board = db
     .select()
     .from(boards)
@@ -350,6 +396,34 @@ function readBoard(db: ProjectDb, boardId: string, includeComments: boolean): Bo
       }
     ]
   })
+  const ownerIds = [...rows.map((row) => row.id), ...slides.map((slide) => slide.id)]
+  const packedLayers =
+    includeAnnotations && ownerIds.length > 0
+      ? db
+          .select()
+          .from(annotationLayers)
+          .where(
+            and(inArray(annotationLayers.ownerId, ownerIds), isNull(annotationLayers.deletedAt))
+          )
+          .all()
+      : []
+  const packedMarks =
+    includeAnnotations && ownerIds.length > 0
+      ? db
+          .select()
+          .from(annotations)
+          .where(and(inArray(annotations.ownerId, ownerIds), isNull(annotations.deletedAt)))
+          .all()
+      : []
+  const markIds = packedMarks.map((mark) => mark.id)
+  const packedLinks =
+    markIds.length > 0
+      ? db
+          .select()
+          .from(annotationThreadLinks)
+          .where(inArray(annotationThreadLinks.annotationId, markIds))
+          .all()
+      : []
   const anchors = db
     .select()
     .from(navAnchors)
@@ -449,7 +523,36 @@ function readBoard(db: ProjectDb, boardId: string, includeComments: boolean): Bo
       targetType: row.targetType,
       targetId: row.targetId
     })),
-    assets: packagedAssets
+    assets: packagedAssets,
+    ...(includeAnnotations
+      ? {
+          includeAnnotations: true,
+          annotationLayers: packedLayers.map((layer) => ({
+            id: layer.id,
+            ownerKind: layer.ownerKind,
+            ownerId: layer.ownerId,
+            name: layer.name,
+            position: layer.position
+          })),
+          annotations: packedMarks.map((mark) => ({
+            id: mark.id,
+            ownerKind: mark.ownerKind,
+            ownerId: mark.ownerId,
+            layerId: mark.layerId,
+            type: mark.type,
+            geometry: mark.geometry,
+            style: mark.style,
+            text: mark.text,
+            status: mark.status,
+            label: mark.label
+          })),
+          threadLinks: packedLinks.map((link) => ({
+            annotationId: link.annotationId,
+            threadKind: link.threadKind,
+            threadId: link.threadId
+          }))
+        }
+      : {})
   }
 }
 
@@ -600,7 +703,8 @@ function insertBoard(
   staged: StagedAsset[],
   parentBoardId: string,
   root: string,
-  copied: string[]
+  copied: string[],
+  unresolved: string[]
 ): string {
   const now = new Date()
   const boardId = randomUUID()
@@ -838,7 +942,98 @@ function insertBoard(
       })
       .run()
   }
+  placeAnnotations(tx, document, ids, unresolved)
   return boardId
+}
+
+function threadIsPresent(tx: ProjectDb, kind: string, threadId: string): boolean {
+  if (kind === 'm9_page_comment') {
+    return !!tx
+      .select({ id: pageComments.id })
+      .from(pageComments)
+      .where(and(eq(pageComments.id, threadId), isNull(pageComments.deletedAt)))
+      .get()
+  }
+  return !!tx
+    .select({ id: boardObjects.id })
+    .from(boardObjects)
+    .where(
+      and(
+        eq(boardObjects.id, threadId),
+        eq(boardObjects.type, 'comment'),
+        isNull(boardObjects.deletedAt)
+      )
+    )
+    .get()
+}
+
+function placeAnnotations(
+  tx: ProjectDb,
+  document: BoardDocument,
+  ids: Map<string, string>,
+  unresolved: string[]
+): void {
+  if (!document.includeAnnotations || !document.annotations?.length) return
+  const now = new Date()
+  const layerIds = new Map<string, string>()
+  for (const layer of document.annotationLayers ?? []) {
+    const ownerId = ids.get(layer.ownerId)
+    if (!ownerId) continue
+    const id = randomUUID()
+    layerIds.set(layer.id, id)
+    tx.insert(annotationLayers)
+      .values({
+        id,
+        ownerKind: layer.ownerKind,
+        ownerId,
+        name: layer.name.slice(0, 80) || 'Marks',
+        position: layer.position,
+        createdAt: now,
+        updatedAt: now
+      })
+      .run()
+  }
+  const markIds = new Map<string, string>()
+  for (const mark of document.annotations) {
+    const ownerId = ids.get(mark.ownerId)
+    const layerId = layerIds.get(mark.layerId)
+    if (!ownerId || !layerId || !mark.geometry || !mark.style) continue
+    const id = randomUUID()
+    markIds.set(mark.id, id)
+    tx.insert(annotations)
+      .values({
+        id,
+        ownerKind: mark.ownerKind,
+        ownerId,
+        layerId,
+        type: mark.type,
+        geometry: mark.geometry as Record<string, unknown>,
+        style: mark.style as Record<string, unknown>,
+        text: mark.text,
+        status: mark.status === 'resolved' ? 'resolved' : 'open',
+        label: mark.label,
+        createdAt: now,
+        updatedAt: now
+      })
+      .run()
+  }
+  for (const link of document.threadLinks ?? []) {
+    const annotationId = markIds.get(link.annotationId)
+    if (!annotationId) continue
+    const mapped = ids.get(link.threadId)
+    const threadId = mapped ?? link.threadId
+    if (!mapped && !threadIsPresent(tx, link.threadKind, threadId)) {
+      unresolved.push('A mark links to a comment that is not in this package.')
+    }
+    tx.insert(annotationThreadLinks)
+      .values({
+        id: randomUUID(),
+        annotationId,
+        threadKind: link.threadKind,
+        threadId
+      })
+      .run()
+  }
 }
 
 function placeTags(

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { inflateSync } from 'node:zlib'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -303,7 +304,138 @@ describe('collection export', () => {
     )
     expect(project.collections.list().map((item) => item.id)).toEqual(before)
   })
+
+  it('copies page-version marks only when the package includes annotations', async () => {
+    const created = project.collections.create({ title: 'Marked pages', placeholderCount: 1 })
+    const pageId = created.pageIds[0]!
+    const png = await sharp({
+      create: { width: 12, height: 8, channels: 3, background: 'white' }
+    })
+      .png()
+      .toBuffer()
+    writeFileSync(join(dir, 'marked-page.png'), png)
+    const asset = await project.assets.importFile(join(dir, 'marked-page.png'))
+    const version = project.collections.addVersion(pageId, { assetId: asset.id, name: 'Sketch' })
+    const mark = project.annotations.create({
+      owner: { kind: 'page_version', versionId: version.id },
+      type: 'text',
+      geometry: { x: 0.1, y: 0.2, w: 0.4, h: 0.2, rotation: 0 },
+      text: 'Margin note'
+    })
+    const clean = join(dir, 'clean.cwcollection.zip')
+    const marked = join(dir, 'marked.cwcollection.zip')
+    await exportCollectionPackage({
+      project,
+      collectionId: created.id,
+      destination: clean,
+      includeComments: false,
+      includeAnnotations: false
+    })
+    await exportCollectionPackage({
+      project,
+      collectionId: created.id,
+      destination: marked,
+      includeComments: false,
+      includeAnnotations: true
+    })
+    const cleanImport = await importCollectionPackage(project, clean)
+    const markedImport = await importCollectionPackage(project, marked)
+    const cleanPage = project.collections.pages(cleanImport.collectionId)[0]!
+    const markedPage = project.collections.pages(markedImport.collectionId)[0]!
+    const cleanVersion = project.collections.versions(cleanPage.id)[0]!
+    const markedVersion = project.collections.versions(markedPage.id)[0]!
+    expect(
+      project.annotations.state({ kind: 'page_version', versionId: cleanVersion.id }).marks
+    ).toHaveLength(0)
+    const copied = project.annotations.state({
+      kind: 'page_version',
+      versionId: markedVersion.id
+    }).marks
+    expect(copied.map((item) => item.text)).toEqual(['Margin note'])
+    expect(copied[0]?.id).not.toBe(mark.id)
+    expect(
+      project.annotations.state({ kind: 'page_version', versionId: version.id }).marks[0]?.text
+    ).toBe('Margin note')
+  })
+
+  it('flattens marks onto a sequence only when asked and leaves the asset bytes', async () => {
+    const created = project.collections.create({ title: 'Marked export', placeholderCount: 1 })
+    const png = await sharp({
+      create: { width: 16, height: 16, channels: 3, background: 'white' }
+    })
+      .png()
+      .toBuffer()
+    const source = join(dir, 'plain.png')
+    writeFileSync(source, png)
+    const asset = await project.assets.importFile(source)
+    const version = project.collections.addVersion(created.pageIds[0]!, {
+      assetId: asset.id,
+      name: 'Plain'
+    })
+    project.collections.setDisplayed(created.pageIds[0]!, version.id, 0)
+    project.annotations.create({
+      owner: { kind: 'page_version', versionId: version.id },
+      type: 'rectangle',
+      geometry: { x: 0, y: 0, w: 1, h: 1, rotation: 0 },
+      style: { stroke: '#ff0000', fill: '#ff0000', opacity: 1, width: 0.02, fontSize: 0.08 }
+    })
+    const stored = project.assets.originalPath(asset.sha256, asset.ext)
+    const before = createHash('sha256').update(readFileSync(stored)).digest('hex')
+    const clean = await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: join(dir, 'clean-seq'),
+      format: 'png',
+      spread: 'page',
+      omitUnavailable: false
+    })
+    const marked = await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: join(dir, 'marked-seq'),
+      format: 'png',
+      spread: 'page',
+      omitUnavailable: false,
+      annotations: 'show'
+    })
+    const cleanPng = clean.files.find((item) => item.endsWith('.png'))!
+    const markedPng = marked.files.find((item) => item.endsWith('.png'))!
+    const cleanPixel = await sharp(cleanPng).raw().toBuffer()
+    const markedPixel = await sharp(markedPng).raw().toBuffer()
+    expect(cleanPixel[1]).toBeGreaterThan(250)
+    expect(markedPixel[1]).toBeLessThan(200)
+    expect(createHash('sha256').update(readFileSync(stored)).digest('hex')).toBe(before)
+    const cleanPdf = join(dir, 'clean.pdf')
+    const markedPdf = join(dir, 'marked.pdf')
+    await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: cleanPdf,
+      format: 'pdf',
+      spread: 'page',
+      omitUnavailable: false
+    })
+    await writeCollectionExport({
+      project,
+      collectionId: created.id,
+      destination: markedPdf,
+      format: 'pdf',
+      spread: 'page',
+      omitUnavailable: false,
+      annotations: 'show'
+    })
+    expect(pdfRgb(readFileSync(cleanPdf))[1]).toBeGreaterThan(250)
+    expect(pdfRgb(readFileSync(markedPdf))[1]).toBeLessThan(200)
+    expect(createHash('sha256').update(readFileSync(stored)).digest('hex')).toBe(before)
+  })
 })
+
+function pdfRgb(pdf: Buffer): Buffer {
+  const filter = pdf.indexOf('/FlateDecode')
+  const stream = pdf.indexOf('stream\n', filter)
+  const end = pdf.indexOf('\nendstream', stream)
+  return inflateSync(pdf.subarray(stream + 'stream\n'.length, end))
+}
 
 function zipWithNames(names: string[]): Buffer {
   const locals: Buffer[] = []

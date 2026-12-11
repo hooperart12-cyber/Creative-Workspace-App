@@ -24,6 +24,7 @@ import {
 } from './geometry'
 import { DocumentNode } from './DocumentNode'
 import { FileNode } from './FileNode'
+import { AnnotationToolbar } from './AnnotationToolbar'
 import { ImageNode } from './ImageNode'
 import { StackNode } from '../stacks/StackNode'
 import { ConnectionNode } from '../relations/ConnectionNode'
@@ -1029,6 +1030,7 @@ export function CanvasView() {
       <RelationPanels />
       <DestinationPicker />
       <LabelEditor />
+      <AnnotationToolbar />
       <LineChooser />
       {viewSize.width > 0 && (
         <Stage

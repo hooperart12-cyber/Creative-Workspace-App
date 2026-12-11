@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { navigateTo } from './relations/navigate'
 import { useCanvasStore } from './store/canvasStore'
 import { useWorkspaceStore } from './store/workspaceStore'
 import { useNoteStore } from './notes/noteStore'
@@ -19,7 +20,8 @@ Object.assign(window, {
     canvas: useCanvasStore,
     notes: useNoteStore,
     noteEditor: currentEditor,
-    noteLayout: lastLayout
+    noteLayout: lastLayout,
+    navigate: navigateTo
   }
 })
 

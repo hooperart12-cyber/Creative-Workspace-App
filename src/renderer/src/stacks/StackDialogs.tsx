@@ -4,6 +4,10 @@ import { assetUrl } from '@shared/assets'
 import { cropPixels, type ImageCrop } from '@shared/crop'
 import { stackSettings } from '@shared/stacks'
 import type { CanvasObject, StackSlide } from '@shared/types'
+import { CopyMarks } from '../canvas/CopyMarks'
+import { VersionCommentLinks } from '../canvas/AnnotationToolbar'
+import { RevisionLine } from '../canvas/RevisionLine'
+import { OwnerMarks } from '../canvas/OwnerMarks'
 import { useCanvasStore } from '../store/canvasStore'
 import { useProjectStore } from '../store/projectStore'
 import { useWorkspaceStore } from '../store/workspaceStore'
@@ -424,6 +428,52 @@ function StackViewerBody({
             <button
               className={button}
               onClick={() =>
+                useCanvasStore.setState((state) => ({ showAnnotations: !state.showAnnotations }))
+              }
+            >
+              {useCanvasStore.getState().showAnnotations ? 'Hide annotations' : 'Show annotations'}
+            </button>
+            {slide ? (
+              <CopyMarks
+                source={{ kind: 'slide', slideId: slide.id }}
+                sourceSize={
+                  slide.asset?.width && slide.asset.height
+                    ? { width: slide.asset.width, height: slide.asset.height }
+                    : null
+                }
+                targets={slides
+                  .filter((item) => item.id !== slide.id)
+                  .map((item) => ({
+                    label: item.asset?.originalName ?? 'Slide',
+                    owner: { kind: 'slide' as const, slideId: item.id },
+                    size:
+                      item.asset?.width && item.asset.height
+                        ? { width: item.asset.width, height: item.asset.height }
+                        : null,
+                    previewSrc: item.asset?.sha256
+                      ? assetUrl(
+                          useProjectStore.getState().project?.id ?? '',
+                          item.asset.sha256,
+                          'original'
+                        )
+                      : null
+                  }))}
+              />
+            ) : null}
+            {slide ? (
+              <RevisionLine
+                kind="slide"
+                id={slide.id}
+                siblings={slides.map((item) => ({
+                  id: item.id,
+                  label: item.asset?.originalName ?? 'Slide'
+                }))}
+              />
+            ) : null}
+            {slide ? <VersionCommentLinks owner={{ kind: 'slide', slideId: slide.id }} /> : null}
+            <button
+              className={button}
+              onClick={() =>
                 setViewer({ ...viewer, mode: viewer.mode === 'gallery' ? 'focus' : 'gallery' })
               }
             >
@@ -544,6 +594,7 @@ function CroppedOriginal({ projectId, slide }: { projectId: string; slide: Stack
         style={placed}
         onLoad={() => setReady(true)}
       />
+      <OwnerMarks owner={{ kind: 'slide', slideId: slide.id }} style={placed} />
     </>
   )
 }

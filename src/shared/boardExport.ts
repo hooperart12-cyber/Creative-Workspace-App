@@ -8,6 +8,8 @@ export type ExportVisibility = 'current' | 'show' | 'hide'
 export interface ExportCapture {
   connections: ExportVisibility
   comments: ExportVisibility
+  /** Omitted or hide keeps the picture clean. Show draws saved marks, never the toolbar. */
+  annotations?: ExportVisibility
 }
 
 /** How a picture should draw connections. Hide stays hidden. Show uses full detail. */

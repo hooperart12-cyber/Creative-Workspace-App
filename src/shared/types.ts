@@ -470,6 +470,7 @@ export type SearchKind =
   | 'connection'
   | 'link'
   | 'comment'
+  | 'annotation'
 export type SearchFilter =
   'all' | 'board' | 'note' | 'pdf' | 'image' | 'file' | 'folder' | 'connection' | 'link' | 'comment'
 
@@ -514,7 +515,7 @@ export interface SearchPage {
   nextCursor: string | null
 }
 
-export type TagTargetType = 'asset' | 'entry' | 'object' | 'board' | 'slide' | 'page'
+export type TagTargetType = 'asset' | 'entry' | 'object' | 'board' | 'slide' | 'page' | 'annotation'
 export type TagVisibility = 'hidden' | 'hover' | 'always'
 
 export interface TagRecord {

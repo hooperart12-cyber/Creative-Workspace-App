@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { AnnotationUndo } from '@shared/annotations'
 import type { ExportCapture } from '@shared/boardExport'
 import type { ConnectionData } from '@shared/connections'
 import type { Point, Viewport } from '@shared/types'
@@ -77,6 +78,26 @@ interface CanvasState {
   /** A PDF named destination to open, or null for a plain page. */
   pdfNamedDest: string | null
   showComments: boolean
+  /** Overlays on image cards in this window. Editing stays off until Annotate. */
+  showAnnotations: boolean
+  /** Image card whose floating annotation toolbar is open. */
+  annotateObjectId: string | null
+  annotationTool:
+    | 'select'
+    | 'highlight_rect'
+    | 'highlight_freehand'
+    | 'ellipse'
+    | 'rectangle'
+    | 'line'
+    | 'arrow'
+    | 'text'
+    | 'callout'
+  annotationEpoch: number
+  annotationSelectedId: string | null
+  annotationSelectedIds: string[]
+  /** Show marks that sit outside the saved crop, without changing that crop. */
+  annotationUncropped: boolean
+  annotationUndo: AnnotationUndo | null
   showProperties: boolean
   showIntegrity: boolean
   integrityIssues: { kind: string; id: string; boardId: string; detail: string }[]
@@ -192,6 +213,14 @@ export const useCanvasStore = create<CanvasState>((set, get) => ({
   pdfPage: 1,
   pdfNamedDest: null,
   showComments: false,
+  showAnnotations: false,
+  annotateObjectId: null,
+  annotationTool: 'rectangle',
+  annotationEpoch: 0,
+  annotationSelectedId: null,
+  annotationSelectedIds: [],
+  annotationUncropped: false,
+  annotationUndo: null,
   showProperties: false,
   showIntegrity: false,
   integrityIssues: [],

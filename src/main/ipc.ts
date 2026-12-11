@@ -192,6 +192,22 @@ const SAVE_CHANNELS = new Set<string>([
   'nav:trashNode',
   'nav:restoreNode',
   'nav:undo',
+  'ann:create',
+  'ann:update',
+  'ann:trash',
+  'ann:restore',
+  'ann:undo',
+  'ann:link',
+  'ann:copy',
+  'ann:lineage',
+  'ann:transform',
+  'ann:duplicate',
+  'ann:addLayer',
+  'ann:renameLayer',
+  'ann:reorderLayers',
+  'ann:trashLayer',
+  'ann:restoreLayer',
+  'ann:flatten',
   'nav:createAnchor',
   'nav:updateAnchor',
   'nav:trashAnchor',
@@ -907,6 +923,107 @@ export function registerIpcHandlers(registry: ProjectRegistry, recent: RecentPro
     project.navigation.undo(action)
     broadcastContent(project)
   })
+  handle('ann:state', (event, owner) => requireProject(event).annotations.state(owner))
+  handle('ann:create', (event, input) => {
+    const project = requireProject(event)
+    const result = project.annotations.create(input)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:update', (event, id, revision, patch) => {
+    const project = requireProject(event)
+    const result = project.annotations.update(id, revision, patch)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:trash', (event, id, revision) => {
+    const project = requireProject(event)
+    const result = project.annotations.trash(id, revision)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:restore', (event, id) => {
+    const project = requireProject(event)
+    project.annotations.restore(id)
+    broadcastContent(project)
+  })
+  handle('ann:undo', (event, action) => {
+    const project = requireProject(event)
+    project.annotations.undo(action)
+    broadcastContent(project)
+  })
+  handle('ann:link', (event, annotationId, threadKind, threadId) => {
+    const project = requireProject(event)
+    const result = project.annotations.linkThread(annotationId, threadKind, threadId)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:copy', (event, ids, target) => {
+    const project = requireProject(event)
+    const result = project.annotations.copyTo(ids, target)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:readLineage', (event, kind, id) =>
+    requireProject(event).annotations.readLineage(kind, id)
+  )
+  handle('ann:lineage', (event, kind, id, parentId, notes) => {
+    const project = requireProject(event)
+    if (kind === 'slide') project.annotations.setSlideLineage(id, parentId, notes)
+    else project.annotations.setVersionLineage(id, parentId, notes)
+    broadcastContent(project)
+  })
+  handle('ann:transform', (event, items) => {
+    const project = requireProject(event)
+    const result = project.annotations.transform(items)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:duplicate', (event, ids) => {
+    const project = requireProject(event)
+    const result = project.annotations.duplicate(ids)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:addLayer', (event, owner, name) => {
+    const project = requireProject(event)
+    const layer = project.annotations.addLayer(owner, name)
+    broadcastContent(project)
+    return { id: layer.id }
+  })
+  handle('ann:renameLayer', (event, id, revision, name) => {
+    const project = requireProject(event)
+    const result = project.annotations.renameLayer(id, revision, name)
+    broadcastContent(project)
+    return result
+  })
+  handle('ann:reorderLayers', (event, owner, ids) => {
+    const project = requireProject(event)
+    project.annotations.reorderLayers(owner, ids)
+    broadcastContent(project)
+  })
+  handle('ann:trashLayer', (event, id, revision, mode) => {
+    const project = requireProject(event)
+    project.annotations.trashLayer(id, revision, mode)
+    broadcastContent(project)
+  })
+  handle('ann:restoreLayer', (event, id) => {
+    const project = requireProject(event)
+    project.annotations.restoreLayer(id)
+    broadcastContent(project)
+  })
+  handle('ann:locate', (event, annotationId) =>
+    requireProject(event).annotations.locate(annotationId)
+  )
+  handle('ann:threads', (event, owner) => requireProject(event).annotations.eligibleThreads(owner))
+  handle('ann:messages', (event, kind, threadId) =>
+    requireProject(event).annotations.messages(kind, threadId)
+  )
+  handle('ann:flatten', async (event, owner, destination, layerIds) => {
+    const project = requireProject(event)
+    const { writeFlattenedAnnotation } = await import('./project/annotationFlatten')
+    await writeFlattenedAnnotation({ project, owner, destination, layerIds })
+  })
   handle('nav:createAnchor', (event, input) => {
     const project = requireProject(event)
     const result = project.navigation.createAnchor(input)
@@ -1202,10 +1319,19 @@ export function registerIpcHandlers(registry: ProjectRegistry, recent: RecentPro
       exportProjectZip({ sqlite: project.connection, projectPath: project.path, destination })
     )
   })
-  handle('board:exportPackage', async (event, boardId, destination, includeComments) => {
-    const project = requireProject(event)
-    await exportBoardPackage({ project, boardId, destination, includeComments })
-  })
+  handle(
+    'board:exportPackage',
+    async (event, boardId, destination, includeComments, includeAnnotations) => {
+      const project = requireProject(event)
+      await exportBoardPackage({
+        project,
+        boardId,
+        destination,
+        includeComments,
+        includeAnnotations
+      })
+    }
+  )
   handle('board:importPackage', async (event, zipPath, parentBoardId) => {
     const project = requireProject(event)
     const saved = await importBoardPackage({ project, zipPath, parentBoardId })
@@ -1831,23 +1957,27 @@ export function registerIpcHandlers(registry: ProjectRegistry, recent: RecentPro
   })
   handle(
     'collections:exportSequence',
-    (event, collectionId, destination, format, spread, omitUnavailable) =>
+    (event, collectionId, destination, format, spread, omitUnavailable, annotations) =>
       writeCollectionExport({
         project: requireProject(event),
         collectionId,
         destination,
         format,
         spread,
-        omitUnavailable
+        omitUnavailable,
+        annotations: annotations === 'show' ? 'show' : 'hide'
       })
   )
-  handle('collections:exportPackage', (event, collectionId, destination, includeComments) =>
-    exportCollectionPackage({
-      project: requireProject(event),
-      collectionId,
-      destination,
-      includeComments
-    })
+  handle(
+    'collections:exportPackage',
+    (event, collectionId, destination, includeComments, includeAnnotations) =>
+      exportCollectionPackage({
+        project: requireProject(event),
+        collectionId,
+        destination,
+        includeComments,
+        includeAnnotations
+      })
   )
   handle('collections:importPackage', async (event, zipPath) => {
     const project = requireProject(event)

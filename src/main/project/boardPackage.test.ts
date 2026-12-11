@@ -1,9 +1,17 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import {
+  createWriteStream,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import sharp from 'sharp'
 import { ZipFile } from 'yazl'
-import { createWriteStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defaultComment } from '@shared/comments'
@@ -13,6 +21,7 @@ import { eq } from 'drizzle-orm'
 import { taggings } from '../db/schema'
 import { exportBoardPackage, importBoardPackage } from './boardPackage'
 import { Project } from './project'
+import { extractZip } from './projectZip'
 
 const migrations = resolve('drizzle')
 
@@ -270,7 +279,207 @@ describe('board packages', () => {
     source.close()
     dest.close()
   })
+
+  it('copies marks only when the package asks for them, and gives them new ids', async () => {
+    const source = await project('Marked')
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: 'blue' }
+    })
+      .png()
+      .toBuffer()
+    const asset = await source.assets.importBytes('blue.png', png)
+    const [imageId] = source.objects.createImages({
+      boardId: source.mainBoardId,
+      assetIds: [asset.id],
+      center: { x: 20, y: 20 }
+    })
+    source.annotations.create({
+      owner: { kind: 'appearance', objectId: imageId },
+      type: 'ellipse',
+      geometry: { x: 0.2, y: 0.2, w: 0.3, h: 0.3, rotation: 0 },
+      text: 'Gaze'
+    })
+    const plain = join(source.path, 'plain.zip')
+    const marked = join(source.path, 'marked.zip')
+    await exportBoardPackage({
+      project: source,
+      boardId: source.mainBoardId,
+      destination: plain,
+      includeComments: false,
+      includeAnnotations: false
+    })
+    await exportBoardPackage({
+      project: source,
+      boardId: source.mainBoardId,
+      destination: marked,
+      includeComments: false,
+      includeAnnotations: true
+    })
+    const without = await project('Without')
+    const withMarks = await project('With')
+    const plainBoard = await importBoardPackage({
+      project: without,
+      zipPath: plain,
+      parentBoardId: without.mainBoardId
+    })
+    const markedBoard = await importBoardPackage({
+      project: withMarks,
+      zipPath: marked,
+      parentBoardId: withMarks.mainBoardId
+    })
+    const plainImage = without.boards
+      .get(plainBoard.boardId)
+      .objects.find((item) => item.type === 'image')
+    const markedImage = withMarks.boards
+      .get(markedBoard.boardId)
+      .objects.find((item) => item.type === 'image')
+    expect(
+      without.annotations.state({ kind: 'appearance', objectId: plainImage!.id }).marks
+    ).toHaveLength(0)
+    const copied = withMarks.annotations.state({
+      kind: 'appearance',
+      objectId: markedImage!.id
+    }).marks
+    expect(copied).toHaveLength(1)
+    expect(copied[0]?.text).toBe('Gaze')
+    expect(copied[0]?.id).not.toBe(
+      source.annotations.state({ kind: 'appearance', objectId: imageId }).marks[0]?.id
+    )
+    source.close()
+    without.close()
+    withMarks.close()
+  })
+
+  it('keeps an outside comment id and reports it, and remaps one that traveled with the board', async () => {
+    const source = await project('Threads')
+    const png = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: 'green' }
+    })
+      .png()
+      .toBuffer()
+    const asset = await source.assets.importBytes('green.png', png)
+    const [imageId] = source.objects.createImages({
+      boardId: source.mainBoardId,
+      assetIds: [asset.id],
+      center: { x: 12, y: 12 }
+    })
+    const mark = source.annotations.create({
+      owner: { kind: 'appearance', objectId: imageId },
+      type: 'text',
+      geometry: { x: 0.2, y: 0.2, w: 0.2, h: 0.2, rotation: 0 },
+      text: 'Gaze'
+    })
+    const comment = defaultComment({ x: 8, y: 8 })
+    const thread = source.relations.createComment(
+      source.mainBoardId,
+      { x: 8, y: 8 },
+      comment,
+      'Gaze'
+    )
+    source.annotations.linkThread(mark.id, 'm8_comment', thread.id)
+    const outside = join(source.path, 'outside.zip')
+    const inside = join(source.path, 'inside.zip')
+    await exportBoardPackage({
+      project: source,
+      boardId: source.mainBoardId,
+      destination: outside,
+      includeComments: false,
+      includeAnnotations: true
+    })
+    await exportBoardPackage({
+      project: source,
+      boardId: source.mainBoardId,
+      destination: inside,
+      includeComments: true,
+      includeAnnotations: true
+    })
+    const dest = await project('Thread dest')
+    const decoy = dest.relations.createComment(
+      dest.mainBoardId,
+      { x: 1, y: 1 },
+      defaultComment({ x: 1, y: 1 }),
+      'Gaze'
+    )
+    const missing = await importBoardPackage({
+      project: dest,
+      zipPath: outside,
+      parentBoardId: dest.mainBoardId
+    })
+    const image = dest.boards.get(missing.boardId).objects.find((item) => item.type === 'image')
+    const state = dest.annotations.state({ kind: 'appearance', objectId: image!.id })
+    expect(state.threads[0]?.threadId).toBe(thread.id)
+    expect(state.threads[0]?.threadId).not.toBe(decoy.id)
+    expect(missing.unresolved).toContain('A mark links to a comment that is not in this package.')
+    const other = await project('Thread inside')
+    const present = await importBoardPackage({
+      project: other,
+      zipPath: inside,
+      parentBoardId: other.mainBoardId
+    })
+    const copiedImage = other.boards
+      .get(present.boardId)
+      .objects.find((item) => item.type === 'image')
+    const copiedComment = other.boards
+      .get(present.boardId)
+      .objects.find((item) => item.type === 'comment')
+    const copied = other.annotations.state({ kind: 'appearance', objectId: copiedImage!.id })
+    expect(present.unresolved).toEqual([])
+    expect(copied.threads[0]?.threadId).toBe(copiedComment?.id)
+    expect(copied.threads[0]?.threadId).not.toBe(thread.id)
+    const legacy = await packageWithoutThreadField(inside, source.path)
+    const legacyProject = await project('Legacy')
+    const legacyBoard = await importBoardPackage({
+      project: legacyProject,
+      zipPath: legacy,
+      parentBoardId: legacyProject.mainBoardId
+    })
+    const legacyImage = legacyProject.boards
+      .get(legacyBoard.boardId)
+      .objects.find((item) => item.type === 'image')
+    const legacyState = legacyProject.annotations.state({
+      kind: 'appearance',
+      objectId: legacyImage!.id
+    })
+    expect(legacyState.marks).toHaveLength(1)
+    expect(legacyState.threads).toHaveLength(0)
+    expect(legacyBoard.unresolved).toEqual([])
+    source.close()
+    dest.close()
+    other.close()
+    legacyProject.close()
+  })
 })
+
+async function packageWithoutThreadField(zipPath: string, dir: string): Promise<string> {
+  const root = join(dir, 'legacy-unpacked')
+  await extractZip(zipPath, root)
+  const boardPath = join(root, 'board.json')
+  const board = JSON.parse(readFileSync(boardPath, 'utf8')) as Record<string, unknown>
+  delete board.threadLinks
+  const bytes = Buffer.from(JSON.stringify(board))
+  writeFileSync(boardPath, bytes)
+  const manifestPath = join(root, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+    files: { path: string; sha256: string; bytes: number }[]
+  }
+  const entry = manifest.files.find((file) => file.path === 'board.json')
+  if (!entry) throw new Error('The package has no board.json.')
+  entry.sha256 = createHash('sha256').update(bytes).digest('hex')
+  entry.bytes = bytes.length
+  writeFileSync(manifestPath, JSON.stringify(manifest))
+  const out = join(dir, 'legacy.zip')
+  const zip = new ZipFile()
+  for (const relative of readdirSync(root, { recursive: true })) {
+    const name = String(relative)
+    const full = join(root, name)
+    if (!statSync(full).isFile()) continue
+    zip.addFile(full, name.split('\\').join('/'))
+  }
+  const done = pipeline(zip.outputStream, createWriteStream(out))
+  zip.end()
+  await done
+  return out
+}
 
 async function badArchive(dir: string): Promise<string> {
   const destination = join(dir, 'bad.zip')

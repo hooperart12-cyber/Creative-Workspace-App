@@ -131,12 +131,17 @@ RULES:
 - Branch `feat/m10-linked-navigation`, from M9 `1f0ce6d`. Its pull request targets `feat/m9-page-collections`. Not merged.
 - Migration `0009_linked_navigation` adds `master_toc`, `toc_nodes`, `nav_anchors`, `pin_groups`, and `nav_pins`. The singleton column rejects a second contents list.
 - `NavigationRepository` (`src/main/project/navigation.ts`) and `src/shared/navigation.ts`. The sidebar Navigation section, contents cards (`type: 'toc'`), and anchor navigation are in the app. A new window receives its own destination. Pins open the original. Preview is only the existing image, PDF, or stack viewer. A board package can carry that board's anchors. It does not carry the master list or pins.
-- Do not start M11.
+
+**In progress (M11, ADR-023)**
+- Branch `feat/m11-artwork-annotations`, from `feat/m10-linked-navigation` `bad51c4`. [PR #16](https://github.com/hooperart12-cyber/Creative-Workspace-App/pull/16) targets that branch. Not merged.
+- Migration `0010_artwork_annotations` adds annotation layers, marks, thread links, and optional parent notes on slides and page versions. `0011_annotation_tags` allows a tag on an annotation id.
+- A canvas image card has Annotate in its menu. The toolbar floats beside that card. Marks are hidden until Annotate or Show annotations. Stack and Review can show the marks for the selected slide or version. Packages include marks only when asked.
+- Status of D01–D24 and A01–A65 is in `docs/M11_IMPLEMENTATION_TRACKER.md`. Rows 11.1–11.8 in TESTING.md are not done. M8, M9, and M10 hand-checks stay open.
 
 **Next steps**
-1. Hand-check TESTING.md M10 rows 10.1–10.8 on Windows.
-2. Hand-check TESTING.md 9.1–9.14 and 8.14–8.21.
-3. Leave M6, M7, M8, and M9 unmerged. Do not retarget PR #11, #12, #13, or #14. Do not retarget the M10 pull request onto `main`.
+1. Hand-check TESTING.md M11 rows 11.1–11.8, and leave M10 rows 10.1–10.8, M9 rows 9.1–9.14, and M8 rows 8.14–8.21 unchecked until someone does them.
+2. Keyboard move and resize, rotated cards, Review and stack comparisons, and unresolved package threads are covered by automated tests. The Windows hand tests are deferred. The installer from run `48720679869` (`1647645`) has not been installed. Do not start M12.
+3. Leave M6, M7, M8, M9, and M10 unmerged. Do not retarget PR #11, #12, #13, #14, or #15.
 
 **Known issues / open questions**
 - Undo history is per window and not saved across restarts (by design for now).

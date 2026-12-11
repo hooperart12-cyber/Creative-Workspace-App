@@ -657,6 +657,7 @@ function destinationMissing(
     return !liveBoards.has(destination.boardId)
   if (destination.kind === 'slide')
     return !liveSlides.has(destination.slideId) || !liveObjects.has(destination.objectId)
+  if (destination.kind === 'annotation') return false
   return !liveObjects.has(destination.objectId)
 }
 

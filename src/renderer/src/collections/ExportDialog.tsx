@@ -21,6 +21,8 @@ export function ExportDialog({
   const [spread, setSpread] = useState<ExportSpread>('page')
   const [omitUnavailable, setOmitUnavailable] = useState(false)
   const [includeComments, setIncludeComments] = useState(false)
+  const [includeAnnotations, setIncludeAnnotations] = useState(false)
+  const [flattenMarks, setFlattenMarks] = useState(false)
   const [busy, setBusy] = useState(false)
   const plan = planCollectionExport(pages, {
     format: format === 'package' ? 'png' : format,
@@ -37,7 +39,8 @@ export function ExportDialog({
           'collections:exportPackage',
           collectionId,
           destination,
-          includeComments
+          includeComments,
+          includeAnnotations
         )
         showNotice(
           plan.warnings.length
@@ -53,7 +56,8 @@ export function ExportDialog({
           destination,
           format,
           spread,
-          omitUnavailable
+          omitUnavailable,
+          flattenMarks ? 'show' : 'hide'
         )
         showNotice(summary(result.files.length, result.warnings.length))
       } else {
@@ -65,7 +69,8 @@ export function ExportDialog({
           destination,
           format,
           spread,
-          omitUnavailable
+          omitUnavailable,
+          flattenMarks ? 'show' : 'hide'
         )
         showNotice(summary(result.files.length, result.warnings.length))
       }
@@ -142,17 +147,35 @@ export function ExportDialog({
               />
               Omit pages without artwork
             </label>
+            <label className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={flattenMarks}
+                onChange={(event) => setFlattenMarks(event.target.checked)}
+              />
+              Flatten marks
+            </label>
           </div>
         )}
         {format === 'package' && (
-          <label className="mt-3 flex items-center gap-1 text-xs">
-            <input
-              type="checkbox"
-              checked={includeComments}
-              onChange={(event) => setIncludeComments(event.target.checked)}
-            />
-            Include comments
-          </label>
+          <>
+            <label className="mt-3 flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={includeComments}
+                onChange={(event) => setIncludeComments(event.target.checked)}
+              />
+              Include comments
+            </label>
+            <label className="mt-2 flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={includeAnnotations}
+                onChange={(event) => setIncludeAnnotations(event.target.checked)}
+              />
+              Include annotations
+            </label>
+          </>
         )}
         <ul className="mt-3 min-h-0 flex-1 space-y-1 overflow-auto text-xs">
           {plan.warnings.length === 0 && <li className="text-muted">No missing artwork.</li>}
